@@ -181,7 +181,8 @@ public final class AbilityEvents {
     @SubscribeEvent public static void consumed(LivingEntityUseItemEvent.Finish e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
         var s = AbilityService.session(p); if (s == null || s.tuning == null) return;
-        if (s.tuning.kind() == AbilityKind.TIDE_ELF && e.getItem().getItem() instanceof PotionItem) { s.dryTicks = 0; s.dry = false; AbilityService.sync(p, s); }
+        if (s.tuning.kind() == AbilityKind.TIDE_ELF && e.getItem().getItem() instanceof PotionItem)
+            AbilityService.refreshGillsFromDrink(p, s);
         if (s.tuning.kind() == AbilityKind.MOSS_ONE && e.getItem().is(RacialTags.MUSHROOM_FOOD) && e.getItem().isEdible()) {
             var food = p.getFoodData(); food.setFoodLevel(Math.min(20, food.getFoodLevel() + (int)s.trait("food_bonus")));
             food.setSaturation(Math.min(food.getFoodLevel(), food.getSaturationLevel() + (float)s.trait("saturation_bonus")));

@@ -3,7 +3,7 @@
   "name": "power.runic_races.moon_elf.tidecallers_grace.name",
   "description": "power.runic_races.moon_elf.tidecallers_grace.description",
   "water_breathing": {
-    "type": "origins:water_breathing"
+    "type": "runic_races:amphibious_breathing"
   },
   "night_vision": {
     "type": "origins:night_vision",

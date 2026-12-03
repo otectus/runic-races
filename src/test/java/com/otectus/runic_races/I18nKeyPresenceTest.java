@@ -59,7 +59,11 @@ class I18nKeyPresenceTest {
             "tooltip.runic_races.state.sunlight_burn",
             "tooltip.runic_races.state.fire_vulnerable",
             "tooltip.runic_races.state.adapting",
-            "tooltip.runic_races.state.open_sky"
+            "tooltip.runic_races.state.open_sky",
+            // Heritage Orb (HeritageOrbItem, 1.7.3)
+            "item.runic_races.heritage_orb",
+            "item.runic_races.heritage_orb.tooltip",
+            "message.runic_races.heritage_orb.incomplete"
     );
 
     @Test

@@ -105,7 +105,7 @@ All integrations are optional and config-toggleable. If a mod is absent, its fea
 | **Iron's Spellbooks** | Per-race spell damage modifiers (Magi +15%, Iron One −10%); powers the Magi's 30-mana cast cost |
 | **Curios** | Elven +necklace, Dwarven +belt, Faeborne +ring, Undead +charm |
 | **Apotheosis** | Luck modifiers (Primian/Faerie +1, Wind Wyrm −2) |
-| **Pehkui** | Per-race height/scale, 0.45 (Sprite) → 1.30 (Terra Drake) |
+| **Pehkui** | Per-race height/scale, 0.45 (Sprite) → 1.30 (Terra Drake); shrunken races keep a vanilla-height jump and true fall distances (`movement.smallRaceJumpCompensation`) |
 | **Feather's** | Racial max-feather pools; wing flaps cost feathers (1, Wind Wyrm 2 — `flight.flapStaminaCost`) |
 
 Abilities that *cost* an optional mod's resource degrade gracefully when that mod is absent —
@@ -115,15 +115,19 @@ Magi's Arcane Overflow is cooldown-only on a standalone install instead of silen
 ## Installation
 
 1. Requires **Origins Forge** (1.10.0.9+) installed in the modpack
-2. Drop `runic_races-1.7.2.jar` into the `mods/` folder (required on **both** client and server)
+2. Drop `runic_races-1.7.4.jar` into the `mods/` folder (required on **both** client and server)
 3. **Remove** the old KubeJS Runic Races datapack if present (`kubejs/data/runic_races/`)
 4. Existing players with preserved race names will keep their selection
 
 ## Configuration
 
-Config files are generated in `config/runic_races/`:
+The common and client configs are generated in `config/runic_races/`. The server config is **per world**:
+`saves/<world>/serverconfig/runic_races/runic_races-server.toml` in singleplayer and
+`world/serverconfig/runic_races/runic_races-server.toml` on a dedicated server (the folder named by
+`level-name`); a copy under `defaultconfigs/runic_races/runic_races-server.toml` seeds every new world.
+Server config edits are picked up while the world runs.
 
-- `runic_races-server.toml` — Integration toggles, resource gating posture (`failClosedWhenResourceModMissing` defaults to **true** for predictable standalone play; flip to `false` inside a pack that guarantees Iron's Spellbooks / Feather's are present).
+- `runic_races-server.toml` — Integration toggles, resource gating posture (`failClosedWhenResourceModMissing` defaults to **true** for predictable standalone play; flip to `false` inside a pack that guarantees Iron's Spellbooks / Feather's are present), and `movement.smallRaceJumpCompensation` (default **true**): with Pehkui, the original roster's shrunken races get a launch boost solved so their jump still peaks at vanilla's 1.25 blocks (×1.22 at 0.70 scale, ×1.56 at 0.45), applied while Pehkui's `scaledMotion` is on. `false` leaves Pehkui's native motion-scaled jump — a 0.70-scale dwarf peaks at about 0.88 blocks and cannot jump onto a block — while the racial fall-distance correction stays on either way. Body-only races and races at 1.0 scale or taller are never changed.
 - `runic_races-client.toml` — Racial HUD (anchor, offset, scale, opacity, minimal mode, ability names, ready glow), ambient state effects (passive state particles, screen cues), and state-rune pulse.
 - `runic_races-common.toml` — Debug logging; **`disableDefaultOriginLayer`** (see Origins Compatibility below).
 
@@ -190,7 +194,7 @@ confirmed hits, ally wards, healing fields and movement trails. See
 ```bash
 # Place the compile-only dependency jars in Dependencies/ (gitignored), then:
 ./gradlew build
-# Output: build/libs/runic_races-1.7.2.jar
+# Output: build/libs/runic_races-1.7.4.jar
 ```
 
 **Required:** `origins-forge`, `apoli-forge`, `calio-forge`. Apoli and Calio ship *inside*
@@ -200,6 +204,20 @@ the Origins `-all` jar under `META-INF/jarjar/` — extract them:
 **Optional** (only needed to compile their integration classes): `ars_nouveau`, `irons_spellbooks`,
 `curios` (local jars from Modrinth). **Apotheosis**, **Pehkui**, and **Feathers** resolve from
 Maven automatically (CurseMaven / Modrinth) — no local jar needed.
+
+## Version 1.7.4
+
+The ability HUD now shows the configured key for each action. Its 60 illustrated icons are 64×64 by default. For 16×16 pixel art, enable **Runic Races: Pixel Abilities** in **Options → Resource Packs**.
+
+## Version 1.7.3
+
+1.7.3 adds the **Heritage Orb**, the player's way to choose heritage and race again. It re-opens those two
+selections only, so a class chosen on a later layer (RunicClasses' class layer, order 20) is left alone;
+Origins' own Orb of Origin, which resets every layer, stays an operator tool. The orb is refused until
+heritage and race are both chosen and is consumed on use outside creative. Recipe: amethyst shards in the
+corners, lapis on three sides, an eye of ender below and a book in the middle. With Pehkui, the shrunken races
+of the original roster now jump to vanilla height instead of about two blocks, and no longer count ordinary
+descents as longer falls (server setting `movement.smallRaceJumpCompensation`, see Configuration). Network protocol 5, unchanged.
 
 ## Version 1.7.2
 

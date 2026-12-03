@@ -20,6 +20,6 @@
     "effect": "minecraft:hunger"
   },
   "water_breathing": {
-    "type": "origins:water_breathing"
+    "type": "runic_races:amphibious_breathing"
   }
 }

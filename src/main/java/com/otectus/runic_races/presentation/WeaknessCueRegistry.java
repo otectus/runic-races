@@ -44,7 +44,7 @@ public final class WeaknessCueRegistry {
         override("feline", RaceStateFlags.SUBMERGED_WEAK, SignatureKey.WEAKNESS_HYDROPHOBIA);
         override("volt_drake", RaceStateFlags.SUBMERGED_WEAK, SignatureKey.WEAKNESS_SHORT_CIRCUIT);
 
-        // Drying out (Sea Serpen landbound coils, Nymph bound-to-water).
+        // Sea Serpen Landbound Coils.
         DEFAULTS.put(RaceStateFlags.DRY_SLUGGISH, SignatureKey.WEAKNESS_DRY);
 
         // Cold iron burns fae hands.

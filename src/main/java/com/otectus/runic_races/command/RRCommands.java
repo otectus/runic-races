@@ -12,8 +12,8 @@ import com.otectus.runic_races.util.RaceHelper;
 import io.github.edwinmindcraft.apoli.api.ApoliAPI;
 import io.github.edwinmindcraft.apoli.api.component.IPowerContainer;
 import io.github.edwinmindcraft.apoli.api.power.configuration.ConfiguredPower;
+import io.github.edwinmindcraft.origins.api.OriginsAPI;
 import io.github.edwinmindcraft.origins.api.origin.Origin;
-import io.github.edwinmindcraft.origins.api.registry.OriginsDynamicRegistries;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -194,16 +194,8 @@ public class RRCommands {
     private static int validate(CommandContext<CommandSourceStack> context) {
         MinecraftServer server = context.getSource().getServer();
 
-        // Origins keeps its origins in a dynamic (datapack) registry; the key is exposed via
-        // OriginsDynamicRegistries.ORIGINS_REGISTRY (equivalent to OriginsAPI.getOriginsRegistry(server)).
-        Optional<Registry<Origin>> originsRegistry =
-                server.registryAccess().registry(OriginsDynamicRegistries.ORIGINS_REGISTRY);
-        if (originsRegistry.isEmpty()) {
-            context.getSource().sendFailure(Component.literal(
-                    "Origins dynamic registry is unavailable — is Origins Forge loaded?"));
-            return 0;
-        }
-        Registry<Origin> origins = originsRegistry.get();
+        // Origins and Apoli expose datapack registries through Calio.
+        Registry<Origin> origins = OriginsAPI.getOriginsRegistry(server);
         // Apoli's configured-power dynamic registry, for dangling-power-id checks.
         Registry<ConfiguredPower<?, ?>> powers = ApoliAPI.getPowers(server);
 

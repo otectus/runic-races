@@ -4,8 +4,6 @@ import com.mojang.datafixers.util.Pair;
 import com.otectus.runic_races.RunicRacesMod;
 import com.otectus.runic_races.common.state.RaceStateFlags;
 import com.otectus.runic_races.common.state.RaceStateTracker;
-import com.otectus.runic_races.config.RRServerConfig;
-import com.otectus.runic_races.integration.IntegrationManager;
 import com.otectus.runic_races.network.NetworkHandler;
 import com.otectus.runic_races.network.S2CAdaptationStacksPacket;
 import com.otectus.runic_races.network.S2CScreenCuePacket;
@@ -13,9 +11,11 @@ import com.otectus.runic_races.presentation.CueType;
 import com.otectus.runic_races.presentation.RunicPresentation;
 import com.otectus.runic_races.presentation.SignatureKey;
 import com.otectus.runic_races.race.RaceRegistry;
+import com.otectus.runic_races.registry.ModPowerFactories;
 import com.otectus.runic_races.util.Hostility;
 import com.otectus.runic_races.util.RaceHelper;
 import com.otectus.runic_races.util.OriginsPowerHelper;
+import io.github.edwinmindcraft.apoli.api.component.IPowerContainer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -43,21 +43,22 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingBreatheEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -72,12 +73,8 @@ import java.util.UUID;
  * - Lightweight-race knockback amplification (LivingKnockBackEvent)
  * - Venomous melee (Arachnid/Serpen) and Blood Elf lifesteal
  * - Brief contact-damage suppression during Pehkui resizes (both growing and shrinking)
- * - Jump height compensation for scaled-down races (Pehkui)
  */
 public class RacialEventHandler {
-
-    // Mod presence never changes at runtime — resolve once instead of per-jump.
-    private static final boolean PEHKUI_LOADED = ModList.get().isLoaded("pehkui");
 
     // NBT tag keys for cooldown tracking.
     // NOTE: several key *strings* predate the current race names (vampire/revenant) — they are
@@ -104,6 +101,29 @@ public class RacialEventHandler {
     private static final int NINE_LIVES_CD_TICKS = 18000; // 15 minutes
     private static final int REAPER_REVIVAL_CD_TICKS = 36000; // 30 minutes
     private static final ResourceLocation NINE_LIVES_RESOURCE = new ResourceLocation(RunicRacesMod.MOD_ID, "feline/nine_lives_cooldown_timer");
+    private static final Map<String, ResourceLocation> LEGACY_SUN_POWERS = Map.of(
+            "zombie", new ResourceLocation(RunicRacesMod.MOD_ID, "zombie/sunlight_decay_sun_burn"),
+            "deep_one", new ResourceLocation(RunicRacesMod.MOD_ID, "deep_one/sunlight_blindness_sun_slow"),
+            "dark_elf", new ResourceLocation(RunicRacesMod.MOD_ID, "dark_elf/sunlight_sensitivity_sun_slow"),
+            "skeleton", new ResourceLocation(RunicRacesMod.MOD_ID, "skeleton/brittle_bones_sun"),
+            "wraith", new ResourceLocation(RunicRacesMod.MOD_ID, "wraith/half_bound_sun_weak"),
+            "reaper", new ResourceLocation(RunicRacesMod.MOD_ID, "reaper/touch_of_the_grave_sun_weak"));
+
+    private static boolean isActive(ServerPlayer player, ResourceLocation power) {
+        return IPowerContainer.get(player).map(container -> container.getPower(power))
+                .filter(holder -> holder.isBound() && holder.value().isActive(player)).isPresent();
+    }
+
+    @SubscribeEvent
+    public void onLivingBreathe(LivingBreatheEvent event) {
+        if (event.getEntity() instanceof Player player
+                && player.isEyeInFluidType(ForgeMod.WATER_TYPE.get())
+                && IPowerContainer.hasPower(player, ModPowerFactories.AMPHIBIOUS_BREATHING.get())) {
+            // Refill a partially depleted reserve using Forge's normal air refill amount.
+            event.setCanBreathe(true);
+            event.setCanRefillAir(true);
+        }
+    }
 
     // ==================== FELINE: NINE LIVES ====================
 
@@ -423,17 +443,20 @@ public class RacialEventHandler {
 
         long now = player.level().getGameTime();
 
-        // --- Zombie sunlight audio cues + HUD flag (the burn damage itself is JSON-driven) ---
+        // Use the actual configured power condition for both the gameplay and its sunlight cue.
+        ResourceLocation sunlightPower = LEGACY_SUN_POWERS.get(race);
+        if (sunlightPower != null) {
+            RaceStateTracker.setFlag(player, RaceStateFlags.SUNLIGHT_BURNING, isActive(player, sunlightPower));
+        }
+
+        // --- Zombie sunlight audio cues (the burn damage itself is JSON-driven) ---
         if ("zombie".equals(race)) {
-            boolean exposedToSun = player.level().isDay()
-                    && player.level().canSeeSky(player.blockPosition())
-                    && !player.isInWaterOrRain();
+            boolean exposedToSun = RaceStateFlags.SUNLIGHT_BURNING.isSet(RaceStateTracker.get(player));
             CompoundTag data = player.getPersistentData();
             int sunTicks = data.getInt(ZOMBIE_SUN_TICKS);
             if (exposedToSun) {
                 int newTicks = sunTicks + 10;
                 data.putInt(ZOMBIE_SUN_TICKS, newTicks);
-                RaceStateTracker.setFlag(player, RaceStateFlags.SUNLIGHT_BURNING, true);
                 if (sunTicks == 0 && player.level() instanceof ServerLevel level) {
                     // First tick in sun: quiet hiss + smoke puff
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
@@ -451,21 +474,7 @@ public class RacialEventHandler {
                 }
             } else {
                 if (sunTicks > 0) data.putInt(ZOMBIE_SUN_TICKS, 0);
-                RaceStateTracker.setFlag(player, RaceStateFlags.SUNLIGHT_BURNING, false);
             }
-        }
-
-        // --- Sun-sensitive races sunlight flag (mirrors their data-driven sun penalties for HUD) ---
-        // Their damage/penalties stay in the power JSON (exposed_to_sun + daytime); this only drives
-        // the shared SUNLIGHT_BURNING flag so the rune lights and the notification fires.
-        if ("deep_one".equals(race) || "dark_elf".equals(race) || "skeleton".equals(race)
-                || "wraith".equals(race) || "reaper".equals(race)) {
-            boolean burning = player.level().isDay()
-                    && player.level().canSeeSky(player.blockPosition())
-                    && !player.isInWaterOrRain();
-            // The onset sizzle/dazzle cue fires from the flag edge (WeaknessCueRegistry):
-            // dark_elf/wraith/reaper sear, deep_one/skeleton get the silent glare.
-            RaceStateTracker.setFlag(player, RaceStateFlags.SUNLIGHT_BURNING, burning);
         }
 
         // --- Sky One / Wind Wyrm claustrophobia (tight-space) ---
@@ -506,13 +515,10 @@ public class RacialEventHandler {
             RaceStateTracker.setFlag(player, RaceStateFlags.SUBMERGED_WEAK, submerged);
         }
 
-        // --- Dry-land sluggishness readout (Sea Serpen landbound coils, Nymph bound-to-water) ---
+        // --- Sea Serpen Landbound Coils (eyes above water) ---
         if ("sea_serpen".equals(race)) {
             boolean dry = !player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
             RaceStateTracker.setFlag(player, RaceStateFlags.DRY_SLUGGISH, dry);
-        }
-        if ("nymph".equals(race)) {
-            RaceStateTracker.setFlag(player, RaceStateFlags.DRY_SLUGGISH, !player.isInWaterOrRain());
         }
 
         // --- Canine ravenous hunger readout ---
@@ -810,37 +816,6 @@ public class RacialEventHandler {
                     player.getX(), player.getY() + 0.1, player.getZ(),
                     20, 0.8, 0.1, 0.8, 0.05);
         }
-    }
-
-    // ==================== JUMP COMPENSATION ====================
-
-    /**
-     * Compensates jump height for races scaled down by Pehkui.
-     * Boosts Y velocity so all races can clear a 1-block ledge regardless of scale.
-     */
-    @SubscribeEvent
-    public void onLivingJump(LivingEvent.LivingJumpEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        // Pehkui being installed is not enough: the scaling this compensates for is only applied
-        // when the integration actually loaded, which the config toggle can veto. Boosting jump
-        // height against a scale nobody applied is a straight buff.
-        if (!PEHKUI_LOADED
-                || !RRServerConfig.PEHKUI_INTEGRATION.get()
-                || !IntegrationManager.isIntegrationActive("Pehkui")) {
-            return;
-        }
-
-        String race = RaceHelper.getRaceName(player).orElse(null);
-        if (race == null) return;
-
-        float scale = RaceHelper.getRaceScale(race);
-        if (scale >= 1.0f) return;
-
-        // Multiply Y velocity by inverse of scale to counteract Pehkui's motion scaling.
-        // A 0.7-scale player gets 1/0.7 ≈ 1.43x boost, reaching the same world-height as a 1.0-scale player.
-        Vec3 motion = player.getDeltaMovement();
-        player.setDeltaMovement(motion.x, motion.y / scale, motion.z);
-        player.hurtMarked = true; // Sync velocity to client
     }
 
     // ==================== DATA PERSISTENCE ====================

@@ -1,15 +1,19 @@
 package com.otectus.runic_races.registry;
 
 import com.otectus.runic_races.RunicRacesMod;
+import com.otectus.runic_races.item.HeritageOrbItem;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
 /**
- * Registers dedicated origin icon items so Origins can render them directly.
- * One icon per race (37). Family origins reuse their first race's icon item.
+ * Registers dedicated origin icon items so Origins can render them directly, and the Heritage Orb.
+ * One icon per race. Family origins reuse their first race's icon item.
  */
 public class ModItems {
 
@@ -79,11 +83,23 @@ public class ModItems {
     public static final RegistryObject<Item> SCALEHEIR_ICON = registerIcon("scaleheir_icon");
     public static final RegistryObject<Item> WYVERNKIN_ICON = registerIcon("wyvernkin_icon");
 
+    /**
+     * Re-opens heritage and race selection only (1.7.3). The class layer a later mod adds is left alone;
+     * RunicClasses ships its own Class Orb for that, and Origins' all-layer orb stays an operator tool.
+     */
+    public static final RegistryObject<Item> HERITAGE_ORB = ITEMS.register("heritage_orb",
+            () -> new HeritageOrbItem(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+
     private static RegistryObject<Item> registerIcon(String name) {
         return ITEMS.register(name, () -> new Item(new Item.Properties().stacksTo(1)));
     }
 
     public static void register(IEventBus modBus) {
         ITEMS.register(modBus);
+        modBus.addListener(ModItems::creativeTabs);
+    }
+
+    private static void creativeTabs(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) event.accept(HERITAGE_ORB);
     }
 }

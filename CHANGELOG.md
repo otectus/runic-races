@@ -3,6 +3,62 @@
 All notable changes to Runic Races are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.7.4] — 2026-12-03 — Ability HUD artwork and key hints
+
+- Redrew all 60 ability icons at 64×64 with ability-specific backgrounds and borders.
+- Added **Runic Races: Pixel Abilities**, an optional built-in 16×16 resource pack. Enable it under **Options → Resource Packs**. Disabling it restores the illustrated icons.
+- Ready abilities show their configured input. Wing flaps follow Jump or the dedicated Flap binding, primary abilities follow the Origins primary binding, and passive Nine Lives has no key hint.
+
+## [1.7.3] — 2026-10-02 — The Heritage Orb
+
+Adds a way to re-choose heritage and race, fixes jumping and fall damage for Pehkui-scaled short
+races, and repairs amphibious breathing. Existing origin and power IDs, save formats and network
+protocol 5 are compatible.
+
+- **Skeleton, Moon Elf, Nymph, Sea Serpen and Tide Elf can breathe on land and underwater.**
+  Tide Elf's Drying Gills still slows movement by 8% after 60 seconds on dry land. A full second
+  in water, rain exposure or a drink clears the slowdown.
+- **Breathing and weakness displays match gameplay.** Saurian and Chelon air bubbles now account
+  for their longer reserves. Nymph's description lists its hot-biome slowdown, and the
+  dry-land warning no longer appears on ordinary land. Sea Serpen's description explains
+  that Landbound Coils slows them while their eyes are above water.
+- `/runicraces validate` now reads the loaded Origins registry and reports validation results.
+- Sunlight cues follow the race's active sunlight power, including direct sun while wading.
+- **Heritage Orb** (`runic_races:heritage_orb`). Re-opens the heritage and race selections only, mirroring
+  Origins' Orb of Origin on those two layers: both are emptied, the container is synchronised and Origins'
+  choose screen opens for them. Any later layer — RunicClasses' class layer at order 20 — keeps its origin;
+  the class has its own orb. Refused until heritage and race are both chosen; consumed outside creative.
+  Recipe: four amethyst shards, three lapis lazuli, an eye of ender and a book.
+- `HeritageOrbGameTest`: refused mid-selection, clears exactly two layers, consumed in survival and kept in
+  creative.
+- **Short races jump and land like everyone else again (Pehkui).** Dwarves and the original roster's other shrunken
+  races jumped about two blocks and kept hurting themselves landing. Pehkui scales the motion of a race shrunk
+  through `base`, so a 0.70 dwarf's own jump only peaks at 0.88 blocks. The old compensation ran on the server: when
+  a client reports leaving the ground, the server's `jumpFromGround` posts `LivingJumpEvent`, and the handler
+  divided the server's launch by the scale and set `hurtMarked`. The forced velocity packet overwrote the client's
+  jump a tick or more after it began, so every jump launched twice: a dwarf peaked near 1.95 blocks (2.2 and more
+  with latency), a Sprite near 2.55. The handler also boosted the 1.7.0 body-only races, which Pehkui never
+  motion-scales, by their registry scale: Moss One reached about 2.8 blocks, Crystal One 2.7, Mountain One 2.5,
+  Zephyr 2.3. `pehkui:falling` divides by motion as well, so each descent of a race at scale s counted 1/s times
+  longer: a dwarf's jump down one block did 2 damage, a Sprite lost 3 health on every level landing, and any drop
+  over 2.1 blocks hurt a dwarf (1.35 for a Sprite). The handler is gone. Two Pehkui-native, client-synchronized
+  pieces replace it, so the client predicts exactly the jump the server accounts for and no velocity packet is sent:
+  an owned `runic_races:race_jump` scale multiplying `pehkui:jump_height`, solved from Minecraft's per-tick gravity
+  and drag so the scaled apex is vanilla's 1.25 blocks (×1.22 at 0.70, ×1.56 at 0.45 — between the
+  inverse-square-root estimate and the plain inverse), and a modifier on `pehkui:falling` that cancels exactly the
+  racial shrink's `1/scale`. Body-only races get no boost and jump at vanilla height. Races at 1.0 or taller and
+  external `base`/`motion`/`jump_height`/`falling` contributions behave as before; Jump Boost, Feather Falling, Slow
+  Falling, water, slime and honey keep their vanilla effect. New server setting `movement.smallRaceJumpCompensation`
+  (default `true`; `false` gives Pehkui's native scaled jump and keeps the fall correction). The boost follows the
+  race scale actually applied, so a resize still waiting for room keeps its matching jump; each side applies it only
+  while its own Pehkui `scaledMotion` is on; a config reload that changes `integration.pehkui` or
+  `movement.smallRaceJumpCompensation` re-syncs online players; a launch change never resets a fall or re-arms
+  resize protection; a disabled but present Pehkui still removes its owned scales and retries a blocked return to
+  normal size. `ScaleCompensationTest` and `MovementGameTests` cover it: jump apex, climbing onto and jumping off a
+  one-block ledge, held-jump hops, 1/2.5/4/6/10-block drops and water, a server-side jump that must not force a
+  velocity, vanilla modifiers, external contributions through toggles and race changes, stable re-syncs, deferred
+  growth and the disabled adapter.
+
 ## [1.7.2] — 2026-09-23 — Lighter on the server
 
 Server performance and stability pass. No race, power, balance, save-format or resource-id change.

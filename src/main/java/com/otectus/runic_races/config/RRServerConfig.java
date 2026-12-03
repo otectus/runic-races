@@ -13,6 +13,9 @@ public class RRServerConfig {
     public static final ForgeConfigSpec.BooleanValue PEHKUI_INTEGRATION;
     public static final ForgeConfigSpec.BooleanValue FEATHERS_INTEGRATION;
 
+    // Movement of Pehkui-scaled races
+    public static final ForgeConfigSpec.BooleanValue SMALL_RACE_JUMP_COMPENSATION;
+
     // Resource gating
     public static final ForgeConfigSpec.BooleanValue FAIL_CLOSED_WHEN_RESOURCE_MOD_MISSING;
 
@@ -60,6 +63,20 @@ public class RRServerConfig {
         FEATHERS_INTEGRATION = builder
                 .comment("Enable Feather's Mod integration (racial stamina pools for physical powers)")
                 .define("feathers", true);
+        builder.pop();
+
+        builder.comment("Movement — races whose Pehkui size also scales their physics (needs Pehkui and the integration toggle)").push("movement");
+        SMALL_RACE_JUMP_COMPENSATION = builder
+                .comment("Raise the launch speed of races Pehkui shrinks (the original roster below 1.0 scale) so their jump still",
+                        "peaks at vanilla's 1.25 blocks and clears a one-block ledge. The multiplier is solved from Minecraft's",
+                        "per-tick gravity and drag: a 0.70-scale dwarf launches 1.22x faster (not the 1.43x a plain inverse gives),",
+                        "a 0.45-scale Sprite 1.56x. Races at 1.0 scale or taller and the 1.7.0 body-only races are never changed,",
+                        "and external Pehkui jump_height values multiply through. The boost follows the size actually applied (a",
+                        "resize still waiting for room keeps its matching jump) and is skipped while Pehkui's scaledMotion is off.",
+                        "false = Pehkui's native scaled jump: that dwarf peaks at about 0.88 blocks and cannot jump onto a block.",
+                        "The racial fall-distance correction (a shrunken race's descent no longer counts as a longer fall) is",
+                        "independent of this setting. Applies on login, respawn, dimension change, race change and config reload.")
+                .define("smallRaceJumpCompensation", true);
         builder.pop();
 
         builder.comment("Resource gating — controls behavior when optional resource mods are absent").push("resourceGating");

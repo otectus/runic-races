@@ -256,27 +256,47 @@ public final class AbilityService {
         if (s.field != null && !s.field.tick(p, now, RECOVERY_ALLOWANCE)) { s.field = null; s.until = 0; }
         if (s.field != null && p.tickCount % 10 == 0)
             AbilityFeedback.field(p, s.field.center(), s.tuning.number("radius"));
-        if (p.tickCount % 10 == 0) environment(p, s, movement);
-        else modifiers(p, s, movement);
+        boolean wasDry = s.dry;
+        updateGills(p, s, kind);
+        if (p.tickCount % 10 == 0) {
+            s.cold = kind == AbilityKind.SAURIAN && RacialEnvironment.cold(p);
+            s.inSun = kind == AbilityKind.NIGHTBORN && RacialEnvironment.sunlight(p);
+        }
+        modifiers(p, s, movement);
         if (p.tickCount % 20 == 0) {
             save(p);
             if (kind == AbilityKind.WAILER) for (LivingEntity e : TargetPolicy.nearby(p, p.position(), Math.min(8, s.trait("sense_range")),
                     e -> TargetPolicy.threat(p, e) && e.getHealth() < e.getMaxHealth() * 0.5 && TargetPolicy.visible(p, e), (int)Math.min(3, s.trait("sense_targets"))))
                 ownerCue(p, e.getBoundingBox().getCenter(), "deathwatch");
         }
-        if (p.tickCount % 10 == 0) sync(p, s);
+        if (p.tickCount % 10 == 0 || s.dry != wasDry) sync(p, s);
     }
-    private static void environment(ServerPlayer p, Session s, Vec3 movement) {
-        AbilityKind kind = s.tuning == null ? null : s.tuning.kind();
-        if (kind == AbilityKind.TIDE_ELF) {
-            if (RacialEnvironment.rain(p)) { s.dryTicks = 0; s.wetTicks = 0; }
-            else if (RacialEnvironment.water(p)) { s.wetTicks += 10; if (s.wetTicks >= s.trait("wet_refresh")) s.dryTicks = 0; }
-            else { s.wetTicks = 0; s.dryTicks = Math.min(1200, s.dryTicks + 10); }
-            s.dry = s.dryTicks >= s.trait("dry_after") && !RacialEnvironment.water(p);
-        } else s.dry = false;
-        s.cold = kind == AbilityKind.SAURIAN && RacialEnvironment.cold(p);
-        s.inSun = kind == AbilityKind.NIGHTBORN && RacialEnvironment.sunlight(p);
-        modifiers(p, s, movement);
+    private static void updateGills(ServerPlayer p, Session s, AbilityKind kind) {
+        double dryAfter = s.trait("dry_after");
+        if (kind != AbilityKind.TIDE_ELF || dryAfter <= 0) {
+            s.wetTicks = 0;
+            s.dry = false;
+            return;
+        }
+        if (RacialEnvironment.rain(p)) {
+            s.dryTicks = 0;
+            s.wetTicks = 0;
+        } else if (RacialEnvironment.water(p)) {
+            s.wetTicks = Math.min(1200, s.wetTicks + 1);
+            if (s.wetTicks >= s.trait("wet_refresh")) s.dryTicks = 0;
+        } else {
+            s.wetTicks = 0;
+            s.dryTicks = Math.min(1200, s.dryTicks + 1);
+        }
+        s.dry = s.dryTicks >= dryAfter;
+    }
+
+    static void refreshGillsFromDrink(ServerPlayer p, Session s) {
+        s.wetTicks = 0;
+        s.dryTicks = 0;
+        s.dry = false;
+        modifiers(p, s, Vec3.ZERO);
+        sync(p, s);
     }
     private static void modifiers(ServerPlayer p, Session s, Vec3 movement) {
         AbilityKind kind = s.tuning == null ? null : s.tuning.kind();

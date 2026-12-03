@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Manages optional mod integrations using reflection-based loading.
@@ -39,11 +40,15 @@ public class IntegrationManager {
 
     private static final String LAST_SYNCED_RACE = "runic_races:last_synced_race";
 
-    private record Adapter(ModIntegration integration, BooleanSupplier enabled) {}
+    /**
+     * @param enabled  whether the integration is active under the live server config
+     * @param settings every server setting the adapter applies, as one string; a change on config reload re-syncs players
+     */
+    private record Adapter(ModIntegration integration, BooleanSupplier enabled, Supplier<String> settings) {}
 
     private static final List<Adapter> adapters = new ArrayList<>();
-    /** Toggle values the online players were last synchronized against. */
-    private static final Map<String, Boolean> syncedActivation = new HashMap<>();
+    /** Settings the online players were last synchronized against, per adapter. */
+    private static final Map<String, String> syncedSettings = new HashMap<>();
     private static boolean registered = false;
 
     /** Common setup runs on dedicated servers and clients; no SERVER config may be read here. */
@@ -80,9 +85,13 @@ public class IntegrationManager {
                     "com.otectus.runic_races.integration.apotheosis.ApotheosisIntegration",
                     () -> RRServerConfig.APOTHEOSIS_INTEGRATION.get());
 
+            // Loaded adapters are always synced, so a disabled Pehkui still removes its owned scales and keeps
+            // retrying a blocked return to normal size; the movement toggle is part of its reload signature.
             tryLoad("pehkui", "Pehkui",
                     "com.otectus.runic_races.integration.pehkui.PehkuiIntegration",
-                    () -> true); // Keep the adapter available to remove persisted owned scales when disabled.
+                    () -> RRServerConfig.PEHKUI_INTEGRATION.get(),
+                    () -> "pehkui=" + RRServerConfig.PEHKUI_INTEGRATION.get()
+                            + " smallRaceJumpCompensation=" + RRServerConfig.SMALL_RACE_JUMP_COMPENSATION.get());
 
             tryLoad("feathers", "Feather's Mod",
                     "com.otectus.runic_races.integration.feathers.FeathersIntegration",
@@ -91,11 +100,11 @@ public class IntegrationManager {
             MinecraftForge.EVENT_BUS.register(new SyncHandler());
         }
 
-        syncedActivation.clear();
+        syncedSettings.clear();
         int active = 0;
         for (Adapter adapter : adapters) {
             boolean enabled = adapter.enabled().getAsBoolean();
-            syncedActivation.put(adapter.integration().getName(), enabled);
+            syncedSettings.put(adapter.integration().getName(), adapter.settings().get());
             if (enabled) {
                 active++;
             } else {
@@ -108,20 +117,20 @@ public class IntegrationManager {
     }
 
     /**
-     * Server config changed on a running server. Only integrations whose toggle actually
-     * flipped are re-synchronized, so an unrelated edit (a particle density) no longer
-     * re-applies every integration to every online player.
+     * Server config changed on a running server. Only integrations whose settings actually
+     * changed (a toggle, or Pehkui's jump compensation) are re-synchronized, so an unrelated
+     * edit (a particle density) no longer re-applies every integration to every online player.
      */
     public static void onServerConfigReloaded(MinecraftServer server) {
         if (!registered) return;
         List<ModIntegration> changed = new ArrayList<>();
         for (Adapter adapter : adapters) {
             String name = adapter.integration().getName();
-            boolean enabled = adapter.enabled().getAsBoolean();
-            Boolean previous = syncedActivation.put(name, enabled);
-            if (previous == null || previous != enabled) {
+            String settings = adapter.settings().get();
+            String previous = syncedSettings.put(name, settings);
+            if (previous == null || !previous.equals(settings)) {
                 changed.add(adapter.integration());
-                RunicRacesMod.LOGGER.info("[RunicRaces] {} integration {} by config reload", name, enabled ? "enabled" : "disabled");
+                RunicRacesMod.LOGGER.info("[RunicRaces] {} integration settings changed by config reload: {} -> {}", name, previous, settings);
             }
         }
         if (changed.isEmpty()) return;
@@ -159,6 +168,11 @@ public class IntegrationManager {
     }
 
     private static void tryLoad(String modId, String modName, String className, BooleanSupplier configEnabled) {
+        tryLoad(modId, modName, className, configEnabled, () -> String.valueOf(configEnabled.getAsBoolean()));
+    }
+
+    private static void tryLoad(String modId, String modName, String className, BooleanSupplier configEnabled,
+                                Supplier<String> settings) {
         if (!ModList.get().isLoaded(modId)) {
             RunicRacesMod.debug("[RunicRaces] {} not present, skipping integration", modName);
             return;
@@ -167,7 +181,7 @@ public class IntegrationManager {
             Class<?> clazz = Class.forName(className);
             ModIntegration integration = (ModIntegration) clazz.getDeclaredConstructor().newInstance();
             integration.init();
-            adapters.add(new Adapter(integration, configEnabled));
+            adapters.add(new Adapter(integration, configEnabled, settings));
             RunicRacesMod.LOGGER.info("[RunicRaces] {} integration loaded successfully", modName);
         } catch (Exception e) {
             RunicRacesMod.LOGGER.error("[RunicRaces] Failed to load {} integration", modName, e);
@@ -179,6 +193,14 @@ public class IntegrationManager {
         List<ModIntegration> loaded = new ArrayList<>(adapters.size());
         for (Adapter adapter : adapters) loaded.add(adapter.integration());
         return loaded;
+    }
+
+    /** Whether an adapter for this display name exists at all, enabled by config or not. */
+    public static boolean isIntegrationLoaded(String name) {
+        for (Adapter adapter : adapters) {
+            if (adapter.integration().getName().equals(name)) return true;
+        }
+        return false;
     }
 
     /**
@@ -252,7 +274,9 @@ public class IntegrationManager {
             String currentRace = raceId == null ? "" : raceId.toString();
             String lastSyncedRace = player.getPersistentData().getString(LAST_SYNCED_RACE);
             boolean resizePending = player.getPersistentData().getBoolean("runic_races:resize_pending");
-            if (resizePending && !isIntegrationActive("Pehkui")) {
+            // Only a Pehkui that is gone entirely abandons a pending resize; a disabled adapter
+            // still retries the return to normal size.
+            if (resizePending && !isIntegrationLoaded("Pehkui")) {
                 player.getPersistentData().remove("runic_races:resize_pending");
                 resizePending = false;
             }

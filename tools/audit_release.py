@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import struct
 from pathlib import Path
 import zipfile
 
@@ -33,7 +34,21 @@ def main():
         assert refmap.get("mappings"), "Release refmap is empty"
         manifest = jar.read("META-INF/MANIFEST.MF").decode()
         assert "runic_races.mixins.json" in manifest, "Mixin configuration missing from manifest"
-        assert all("com/otectus/runic_races/mixin/" + name + ".class" in names for name in mixins["mixins"])
+        packaged_mixins = [*mixins["mixins"], *mixins.get("client", [])]
+        assert all("com/otectus/runic_races/mixin/" + name + ".class" in names for name in packaged_mixins)
+        pack_root = "builtin_packs/pixel_abilities/"
+        prefix = "assets/runic_races/textures/gui/ability/"
+        metadata = json.loads(jar.read(pack_root + "pack.mcmeta"))
+        assert metadata["pack"]["pack_format"] == 15
+        defaults = {n for n in names if n.startswith(prefix) and n.endswith(".png")}
+        pixels = {n.removeprefix(pack_root) for n in names
+                  if n.startswith(pack_root + prefix) and n.endswith(".png")}
+        assert pixels == defaults and len(defaults) == 60, "Incomplete pixel ability pack"
+        for icon in defaults:
+            for root, size in (("", 64), (pack_root, 16)):
+                header = jar.read(root + icon)
+                assert header[:8] == b"\x89PNG\r\n\x1a\n"
+                assert struct.unpack(">II", header[16:24]) == (size, size), root + icon
         for race in RACES:
             rid = race["id"]
             origin = json.loads(jar.read(f"data/runic_races/origins/{rid}.json"))
@@ -45,7 +60,7 @@ def main():
             assert f"assets/runic_races/textures/entity/{wing}_wings.png" in names
     report = dict(artifact=str(path), version=version, bytes=path.stat().st_size,
                   sha256=hashlib.sha256(path.read_bytes()).hexdigest(), origins=len(origins),
-                  powers=len(powers), expansion_races=len(RACES), mixins=len(mixins["mixins"]),
+                  powers=len(powers), expansion_races=len(RACES), mixins=len(packaged_mixins),
                   refmap_mappings=len(refmap["mappings"]), passed=True)
     Path("build").mkdir(exist_ok=True)
     Path("build/release-audit.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

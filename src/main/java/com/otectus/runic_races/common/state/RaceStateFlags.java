@@ -28,7 +28,7 @@ public enum RaceStateFlags {
     OPEN_SKY(1 << 9),
     /** Player is submerged and taking amplified damage (Feline hydrophobia, Volt Drake wet scales). */
     SUBMERGED_WEAK(1 << 10),
-    /** Player is out of water and sluggish for it (Sea Serpen landbound coils, Nymph bound-to-water). */
+    /** Player is out of water and sluggish for it (Sea Serpen Landbound Coils). */
     DRY_SLUGGISH(1 << 11),
     /** Canine hunger has dropped low — the Ravenous weakness is biting. */
     RAVENOUS(1 << 12),

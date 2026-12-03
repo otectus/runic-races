@@ -9,7 +9,7 @@
     }
   },
   "water_breathing": {
-    "type": "origins:water_breathing"
+    "type": "runic_races:amphibious_breathing"
   },
   "water_vision": {
     "type": "origins:night_vision",

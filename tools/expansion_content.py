@@ -26,7 +26,7 @@ RACES = [
          powers=("currentstep","amphibious_grace","drying_gills"),names=("Currentstep","Amphibious Grace","Drying Gills"),cd=500,duration=10,
          lore="Coastal elves at home where sunlight breaks into currents. Their hands work as naturally beneath the water as upon the shore.",
          active="Travel up to 5 blocks through water over {duration}s, following your aim. On land, take a 2-block grounded step. Solid obstacles stop the movement; the current deals no damage.",
-         passive="Breathe water, swim 20% faster, see clearly underwater, and remove the normal underwater mining penalty. Tool tiers, Aqua Affinity and Mining Fatigue still work normally. Jump to rise; release jump or sneak to descend.",
+         passive="Breathe on land and underwater, swim 20% faster, see clearly underwater, and remove the normal underwater mining penalty. Tool tiers, Aqua Affinity and Mining Fatigue still work normally. Jump to rise; release jump or sneak to descend.",
          weakness="-2 maximum HP. After 60s out of water or rain, move 8% slower. One second in water, rain exposure, or drinking a potion or water bottle refreshes your gills.",
          params=dict(range=5,land_range=2,move_ticks=10),traits_p=dict(swim_speed=.2),traits_w=dict(dry_after=1200,wet_refresh=20,dry_slow=.08),attrs_w=dict(health=-2),water=True,water_vision=True),
     dict(id="astral_elf",family="elven",display="Astral Elf",scale=1.07,feathers=16,impact=2,ars=(1.15,.9),iss=1.05,
@@ -138,7 +138,7 @@ def emit_expansion(g):
         if r.get("traits_p"): passive.append(("mechanics",traits(r["traits_p"])))
         if r.get("traits_w"): weakness.append(("mechanics",traits(r["traits_w"])))
         if r.get("poison"): passive.append(("poison_immunity",g["imm"]("poison")))
-        if r.get("water"): passive.append(("water_breathing",g["water_breathing"]()))
+        if r.get("water"): passive.append(("water_breathing",g["amphibious_breathing"]()))
         if r.get("water_vision"): passive.append(("water_vision",{"type":"origins:night_vision","strength":1,"condition":{"type":"origins:submerged_in","fluid":"minecraft:water"}}))
         if r.get("vision"): passive.append(("night_vision",dict(type="origins:night_vision",strength=1,condition={"type":"runic_races:racial_environment","predicate":r["vision"]})))
         if r.get("wings"): passive += g["wings_specs"](race,p,r.get("flap",False))

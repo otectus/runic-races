@@ -61,7 +61,7 @@ public final class NotificationRegistry {
         register("volt_drake", RaceStateFlags.OPEN_SKY, "volt_drake.open_sky", "yellow");
 
         // ----- Submerged weaknesses (SUBMERGED_WEAK bit) -----
-        // DRY_SLUGGISH (Sea Serpen on land, Nymph out of rain) stays rune-only: it would
+        // DRY_SLUGGISH (Sea Serpen with eyes above water) stays rune-only: it would
         // be lit near-constantly, and a banner every time they leave water is pure churn.
         register("feline",     RaceStateFlags.SUBMERGED_WEAK, "feline.submerged",     "aqua");
         register("volt_drake", RaceStateFlags.SUBMERGED_WEAK, "volt_drake.submerged", "yellow");

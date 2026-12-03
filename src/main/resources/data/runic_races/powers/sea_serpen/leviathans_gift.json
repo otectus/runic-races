@@ -3,7 +3,7 @@
   "name": "power.runic_races.sea_serpen.leviathans_gift.name",
   "description": "power.runic_races.sea_serpen.leviathans_gift.description",
   "water_breathing": {
-    "type": "origins:water_breathing"
+    "type": "runic_races:amphibious_breathing"
   },
   "armor": {
     "type": "origins:attribute",

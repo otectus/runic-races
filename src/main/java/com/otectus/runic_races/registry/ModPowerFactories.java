@@ -5,6 +5,7 @@ import com.otectus.runic_races.power.BiomeAffinityPower;
 import com.otectus.runic_races.power.ScalingAttributePower;
 import io.github.edwinmindcraft.apoli.api.power.factory.PowerFactory;
 import io.github.edwinmindcraft.apoli.api.registry.ApoliRegistries;
+import io.github.edwinmindcraft.apoli.common.power.DummyPower;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
@@ -22,6 +23,8 @@ public class ModPowerFactories {
             POWER_FACTORIES.register("racial_ability", com.otectus.runic_races.power.RacialAbilityPower::new);
     public static final RegistryObject<com.otectus.runic_races.ability.RacialTraits> RACIAL_TRAITS =
             POWER_FACTORIES.register("racial_traits", com.otectus.runic_races.ability.RacialTraits::new);
+    public static final RegistryObject<DummyPower> AMPHIBIOUS_BREATHING =
+            POWER_FACTORIES.register("amphibious_breathing", DummyPower::new);
 
     // Custom power: Biome affinity — grants buffs/debuffs based on biome tags
     public static final RegistryObject<BiomeAffinityPower> BIOME_AFFINITY =

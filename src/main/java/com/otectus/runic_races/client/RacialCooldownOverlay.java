@@ -5,6 +5,7 @@ import com.otectus.runic_races.RunicRacesMod;
 import com.otectus.runic_races.config.RRClientConfig;
 import com.otectus.runic_races.presentation.FamilyAccent;
 import com.otectus.runic_races.util.RaceHelper;
+import io.github.apace100.origins.OriginsClient;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -12,7 +13,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
@@ -28,6 +28,7 @@ import java.util.*;
 public class RacialCooldownOverlay implements IGuiOverlay {
 
     private static final int ICON = 16;
+    private static final int TEXTURE_SIZE = 64;
     private static final int FRAME = 1;
     private static final int SLOT = ICON + FRAME * 2;        // 18
     private static final int ROW_SPACING = 4;
@@ -144,7 +145,7 @@ public class RacialCooldownOverlay implements IGuiOverlay {
         for (var ability : abilities) {
             if (showNames) textWidth = Math.max(textWidth, font.width(ability.name()));
             if (!minimal) {
-                String hint = resolveKeyHint(ability);
+                Component hint = resolveKeyHint(ability);
                 if (hint != null) textWidth = Math.max(textWidth, font.width(hint));
             }
         }
@@ -214,8 +215,10 @@ public class RacialCooldownOverlay implements IGuiOverlay {
         int iy = y + FRAME;
         RenderSystem.enableBlend();
         if (hasTexture(ability.texture())) {
-            // Icons are authored at 32x32 (Scale2x-polished); blit scales them into the 16px slot.
-            graphics.blit(ability.texture(), ix, iy, ICON, ICON, 0f, 0f, 32, 32, 32, 32);
+            graphics.setColor(1f, 1f, 1f, opacity);
+            graphics.blit(ability.texture(), ix, iy, ICON, ICON, 0f, 0f,
+                    TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE);
+            graphics.setColor(1f, 1f, 1f, 1f);
         } else {
             graphics.renderItem(ability.icon(), ix, iy); // fallback: vanilla item stand-in
         }
@@ -258,7 +261,7 @@ public class RacialCooldownOverlay implements IGuiOverlay {
             int secondsRemaining = Math.max(0, state.value() / 20);
             graphics.drawString(font, secondsRemaining + "s", textX, textY, COOLDOWN_TEXT_COLOR, false);
         } else if (ready && !minimal) {
-            String keyHint = resolveKeyHint(ability);
+            Component keyHint = resolveKeyHint(ability);
             if (keyHint != null) {
                 graphics.drawString(font, keyHint, textX, textY, READY_TEXT_COLOR, false);
             }
@@ -294,20 +297,13 @@ public class RacialCooldownOverlay implements IGuiOverlay {
         graphics.fill(x, y + outer - 1, x + outer - 1, y + outer, accentArgb); // bottom
     }
 
-    private String resolveKeyHint(AbilityIconRegistry.AbilityIcon ability) {
-        // Best-effort: show the vanilla "primary active" or "secondary active" key if Origins
-        // binds them. Fall back to no hint rather than misleading text.
-        Minecraft mc = Minecraft.getInstance();
-        KeyMapping[] keys = mc.options.keyMappings;
-        for (KeyMapping key : keys) {
-            String name = key.getName();
-            if (name == null) continue;
-            if (name.contains("origins.primary_active") || name.contains("origins.secondary_active")) {
-                Component bound = key.getTranslatedKeyMessage();
-                if (bound != null) return bound.getString();
-            }
-        }
-        return null;
+    private Component resolveKeyHint(AbilityIconRegistry.AbilityIcon ability) {
+        KeyMapping key = switch (ability.activation()) {
+            case PRIMARY -> OriginsClient.usePrimaryActivePowerKeybind;
+            case FLAP -> RRKeyBindings.flapIsBound() ? RRKeyBindings.FLAP : Minecraft.getInstance().options.keyJump;
+            case PASSIVE -> null;
+        };
+        return key == null || key.isUnbound() ? null : key.getTranslatedKeyMessage();
     }
 
     private void updateReadyFlashes(List<AbilityIconRegistry.AbilityIcon> abilities, long gameTime) {

@@ -3,7 +3,7 @@
 ## Quick Reference
 - **Mod ID**: `runic_races`
 - **Package**: `com.otectus.runic_races`
-- **Version**: 1.7.2
+- **Version**: 1.7.4
 - **MC**: 1.20.1 | **Forge**: 47.2.0 | **Java**: 17
 - **Mappings**: Official
 
@@ -39,7 +39,9 @@
 - Origins add-on: **54 races across 7 families** (`human, elven, dwarven, bestial, faeborne, undead, draconic`)
 - Each race has exactly **3 powers**: one active (cooldown-gated), one passive positive, one weakness
 - Per-race metadata (`scale`/Pehkui height, `maxFeathers`, `luckBonus`, Curios slots) lives in `race/RaceRegistry.java`; integrations read it via `RaceHelper`/`RaceRegistry` (no per-race code)
-- Two-layer selection: pick a `family_*` origin (layer `family`), then a race (layer `race`, gated by family)
+- Two-layer selection: pick a `family_*` origin (layer `family`), then a race (layer `race`, gated by family).
+  RunicClasses adds `runicclasses:class` at order 20 above both; nothing here calls it
+- Heritage Orb (`item/HeritageOrbItem`, 1.7.3): clears only the family and race layers, never a later layer
 - All optional mod compat uses `ModList.isLoaded()` guards with reflection-based loading
 - Dependencies via local JARs in `Dependencies/` (compileOnly, gitignored — download yourself)
 - License: All Rights Reserved
@@ -51,7 +53,7 @@ hand-written-equivalent and authoritative):
 - `tools/generate_races.py` — origins/powers/layers + `tools/race_lang.json`; its `PRESENT_SIG`
   map swaps banner/sound/particle actions for `signature_presentation` on converted actives
 - `tools/generate_icons.py` — downscales per-race art (path via `RR_ART_DIR`, default `~/Notes/Runic Races/`) to `textures/item/`
-- `tools/generate_ability_icons.py` — hand-typed 16×16 grids, Scale2x+shaded to 32×32 HUD icons
+- `tools/generate_ability_icons.py` — exports the painted masters in `tools/art/ability/` as 64×64 HUD icons and builds the optional 16×16 Pixel Abilities pack
 - `tools/build_lang.py` — merges race_lang + notification copy into `en_us.json`
 - `tools/generate_wings.py` — paints the 64×64 articulated wing sheets from the base art
   (`pixie_wings_base.png`, `wyvern_wings_base.png`, `drake_wings.png` are the hand-made sources)
@@ -77,7 +79,15 @@ activation keeps `origins:change_resource` so a cast still fully syncs.
   config toggles fall back to the old transport. `/runicraces diagnostics` shows counters and
   per-player map sizes.
 - Integrations: adapters load once per JVM; `IntegrationManager.isIntegrationActive` reads the
-  live config toggle.
+  live config toggle (`isIntegrationLoaded` = present at all; a loaded adapter is always synced).
+- Pehkui physics (1.7.3): `race_scale` → BASE (original roster), `race_body_size` → WIDTH/HEIGHT (1.7.0
+  races), `race_jump` → JUMP_HEIGHT (launch compensation from `ScaleCompensation.jumpMultiplier`, solved on
+  the discrete jump integration; server toggle `movement.smallRaceJumpCompensation`), plus a FALLING modifier
+  cancelling the shrink's `1/scale` (priority 1024, ahead of Pehkui's motion divisor, so it is exactly 1). All
+  synced by Pehkui; the compensation follows the applied `race_scale` (deferred resizes) and each side applies it
+  only while its own Pehkui `scaledMotion` is on. Never touch jump velocity in `LivingJumpEvent`: it also fires
+  on the server (`handleMovePlayer` calls `jumpFromGround` when a client leaves the ground), and a server-side
+  change plus `hurtMarked` re-launches the client mid-air — the 1.7.2 two-block-jump bug.
 
 ## Custom particles & sounds
 - `registry/ModParticles.java` — 18 identity particles (`rune_glyph`, `soul_wisp`, `fae_sparkle`,

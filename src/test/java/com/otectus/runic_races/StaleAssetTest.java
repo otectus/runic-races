@@ -3,6 +3,7 @@ package com.otectus.runic_races;
 import com.otectus.runic_races.race.RaceRegistry;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,6 +38,9 @@ class StaleAssetTest {
     private static final Set<String> ENTITY_TEXTURE_ALLOWLIST =
             Set.of("drake_wings.png", "pixie_wings_base.png", "wyvern_wings_base.png");
 
+    /** Item assets that are not race icons: the Heritage Orb (1.7.3). */
+    private static final Set<String> NON_RACE_ITEMS = Set.of("heritage_orb");
+
     @Test
     void everyItemTextureAndModelBelongsToARace() throws IOException {
         Set<String> races = RaceRegistry.allRaceNames();
@@ -45,7 +49,7 @@ class StaleAssetTest {
         try (Stream<Path> stream = Files.list(ASSETS.resolve("textures/item"))) {
             for (Path png : stream.sorted().toList()) {
                 String stem = png.getFileName().toString().replace(".png", "");
-                if (!races.contains(stem)) {
+                if (!races.contains(stem) && !NON_RACE_ITEMS.contains(stem)) {
                     problems.add("Stale race icon texture: " + png);
                 }
             }
@@ -53,6 +57,7 @@ class StaleAssetTest {
         try (Stream<Path> stream = Files.list(ASSETS.resolve("models/item"))) {
             for (Path model : stream.sorted().toList()) {
                 String stem = model.getFileName().toString().replace("_icon.json", "");
+                if (NON_RACE_ITEMS.contains(model.getFileName().toString().replace(".json", ""))) continue;
                 if (!races.contains(stem)) {
                     problems.add("Stale race icon model: " + model);
                 }
@@ -62,7 +67,7 @@ class StaleAssetTest {
     }
 
     @Test
-    void everyAbilityHudTextureIsReferencedByTheIconRegistry() throws IOException {
+    void everyAbilityHasIts64PixelHudTexture() throws IOException {
         Set<String> expected = new TreeSet<>();
         Matcher m = COOLDOWN_LITERAL.matcher(Files.readString(ICON_REGISTRY_SRC));
         while (m.find()) {
@@ -73,11 +78,16 @@ class StaleAssetTest {
         try (Stream<Path> stream = Files.walk(ASSETS.resolve("textures/gui/ability"))) {
             for (Path png : stream.filter(p -> p.toString().endsWith(".png")).sorted().toList()) {
                 String relative = ASSETS.relativize(png).toString().replace('\\', '/');
-                if (!expected.contains(relative)) {
+                if (!expected.remove(relative)) {
                     problems.add("Stale ability HUD texture (no AbilityIconRegistry reference): " + png);
+                }
+                var image = ImageIO.read(png.toFile());
+                if (image == null || image.getWidth() != 64 || image.getHeight() != 64) {
+                    problems.add("Expected a 64x64 ability texture: " + relative);
                 }
             }
         }
+        expected.forEach(path -> problems.add("Missing ability texture: " + path));
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 

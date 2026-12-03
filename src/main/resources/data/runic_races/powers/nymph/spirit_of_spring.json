@@ -3,7 +3,7 @@
   "name": "power.runic_races.nymph.spirit_of_spring.name",
   "description": "power.runic_races.nymph.spirit_of_spring.description",
   "water_breathing": {
-    "type": "origins:water_breathing"
+    "type": "runic_races:amphibious_breathing"
   },
   "magic": {
     "type": "origins:modify_damage_dealt",

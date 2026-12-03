@@ -26,7 +26,7 @@ import java.util.function.Consumer;
 @GameTestHolder("runic_races")
 @PrefixGameTestTemplate(false)
 public final class ExpansionGameTests {
-    private static final class TestPlayer extends ServerPlayer {
+    static final class TestPlayer extends ServerPlayer {
         String lastMessage = "";
         TestPlayer(ServerLevel level, String race) {
             super(level.getServer(), level, new GameProfile(UUID.randomUUID(), "RR_" + race.substring(0, Math.min(12, race.length()))));
@@ -40,7 +40,7 @@ public final class ExpansionGameTests {
         @Override public float getAttackStrengthScale(float partialTick) { return 1; }
         @Override public void displayClientMessage(net.minecraft.network.chat.Component message, boolean actionBar) { lastMessage = message.getString(); }
     }
-    private static TestPlayer player(GameTestHelper h, String race) {
+    static TestPlayer player(GameTestHelper h, String race) {
         TestPlayer p = new TestPlayer(h.getLevel(), race);
         // Fresh ServerPlayers have vanilla login protection. Disable only that test fixture
         // field so hurt() traverses the actual outer attack, armor and absorption pipeline.

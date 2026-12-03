@@ -441,6 +441,10 @@ emit("valen", "human", 103, 2,
              "-8% movement speed and -8% attack speed. Heavy and deliberate.",
              [("speed", speed(-0.08, "Stalwart Slowness")), ("attack_speed", atk_spd(-0.08, "Stalwart Heft"))])))
 
+def amphibious_breathing():
+    return {"type": "runic_races:amphibious_breathing"}
+
+
 # =================================================================== ELVEN
 emit("high_elf", "elven", 200, 2,
      "Ancient, disciplined masters of arcane tradition; proud keepers of old magic.",
@@ -502,8 +506,8 @@ emit("moon_elf", "elven", 202, 2,
                    "Draw a veil of moonlight: Invisibility, Slow Falling, and Regeneration for several seconds, healing you. 50-second cooldown.")),
      ("tidecallers_grace",
       bundle("moon_elf", "tidecallers_grace", "Tidecaller's Grace",
-             "Water breathing, night vision, and stronger natural healing under the night sky.",
-             [("water_breathing", imm("drowning") if False else {"type": "origins:water_breathing"}),
+             "Breathe on land and underwater, see in the dark, and recover half a heart every five seconds at night.",
+             [("water_breathing", amphibious_breathing()),
               ("night_vision", night_vision()),
               ("night_regen", {"type": "origins:action_over_time",
                                "name": "power.%s.moon_elf.tidecallers_grace.name" % NS,
@@ -565,9 +569,6 @@ emit("ice_elf", "elven", 204, 2,
 def break_speed(value):
     return {"type": "origins:modify_break_speed",
             "modifier": {"operation": "multiply_total_multiplicative", "value": value}}
-
-def water_breathing():
-    return {"type": "origins:water_breathing"}
 
 # =================================================================== DWARVEN
 emit("deep_one", "dwarven", 300, 1,
@@ -911,13 +912,13 @@ emit("nymph", "faeborne", 503, 2,
                    "Sing an enthralling charm: nearby foes are Slowed and Weakened while you mend with Regeneration. 45-second cooldown.")),
      ("spirit_of_spring",
       bundle("nymph", "spirit_of_spring", "Spirit of Spring",
-             "Water breathing, +10% magic damage, and at home in and near the water.",
-             [("water_breathing", water_breathing()), ("magic", magic_bonus(0.10)),
+             "Breathe on land and underwater, deal +10% magic damage, and gain 6% movement speed and 5% damage in water biomes.",
+             [("water_breathing", amphibious_breathing()), ("magic", magic_bonus(0.10)),
               ("water_home", biome_aff("nymph", "spirit_of_spring", "forge:is_water", 0.06, 0.05,
                                        "forge:is_hot", -0.10, 0.0))])),
      ("bound_to_water",
       bundle("nymph", "bound_to_water", "Bound to Water",
-             "-1.5 hearts and +20% fire damage taken; away from water, far from home, you wither.",
+             "-1.5 hearts and +20% fire damage taken. Move 10% slower in hot biomes.",
              [("health", health(-3.0, "Spring-Bound")), ("fire", dmg_taken_type(FIRE_NAMES, 0.20))])))
 
 emit("faerie", "faeborne", 504, 3,
@@ -979,7 +980,7 @@ emit("skeleton", "undead", 601, 1,
       bundle("skeleton", "marrow_deep_aim", "Marrow-Deep Aim",
              "+10% attack speed, immune to Poison and Hunger, and you need no breath.",
              [("attack_speed", atk_spd(0.10, "Bony Precision")), ("poison_imm", imm("poison")),
-              ("hunger_imm", imm("hunger")), ("water_breathing", water_breathing())])),
+              ("hunger_imm", imm("hunger")), ("water_breathing", amphibious_breathing())])),
      ("brittle_bones",
       bundle("skeleton", "brittle_bones", "Brittle Bones",
              "-2 hearts, +25% fall damage, and you take more harm in direct sunlight.",
@@ -1108,13 +1109,13 @@ emit("sea_serpen", "draconic", 702, 2,
                    "Unleash a crushing tide that hurls foes back and drowns them in slowness. 40-second cooldown.")),
      ("leviathans_gift",
       bundle("sea_serpen", "leviathans_gift", "Leviathan's Gift",
-             "Water breathing, +3 armor, and supreme power in the open ocean.",
-             [("water_breathing", water_breathing()), ("armor", armor(3.0, "Serpent Scale")),
+             "Breathe on land and underwater, gain +3 armor, and grow stronger in water biomes.",
+             [("water_breathing", amphibious_breathing()), ("armor", armor(3.0, "Serpent Scale")),
               ("ocean_home", biome_aff("sea_serpen", "leviathans_gift", "forge:is_water", 0.08, 0.10,
                                        "forge:is_hot", -0.05, 0.0))])),
      ("landbound_coils",
       bundle("sea_serpen", "landbound_coils", "Landbound Coils",
-             "-1 heart and +20% fire damage taken; far from water your coils grow sluggish.",
+             "-1 heart and +20% fire damage taken. Move 10% slower whenever your eyes are above water.",
              [("health", health(-2.0, "Landbound")), ("fire", dmg_taken_type(FIRE_NAMES, 0.20)),
               ("dry_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.10,
                                      "Beached", {**WATER_COND, "inverted": True}))])))
