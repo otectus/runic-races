@@ -1,0 +1,98 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.craghide.warlords_bastion.name",
+  "description": "power.runic_races.craghide.warlords_bastion.description",
+  "cooldown_timer": {
+    "type": "origins:resource",
+    "min": 0,
+    "max": 760,
+    "start_value": 0,
+    "hud_render": {
+      "should_render": false,
+      "sprite_location": "origins:textures/gui/community/spade.png",
+      "bar_index": 2
+    },
+    "min_action": null,
+    "max_action": null
+  },
+  "cooldown_decay": {
+    "type": "origins:action_over_time",
+    "interval": 10,
+    "entity_action": {
+      "type": "origins:if_else",
+      "condition": {
+        "type": "origins:resource",
+        "resource": "runic_races:craghide/warlords_bastion_cooldown_timer",
+        "comparison": ">",
+        "compare_to": 0
+      },
+      "if_action": {
+        "type": "runic_races:cooldown_decay",
+        "resource": "runic_races:craghide/warlords_bastion_cooldown_timer",
+        "change": -10
+      }
+    }
+  },
+  "active_ability": {
+    "type": "origins:active_self",
+    "cooldown": 0,
+    "key": {
+      "key": "key.origins.primary_active",
+      "continuous": false
+    },
+    "condition": {
+      "type": "origins:resource",
+      "resource": "runic_races:craghide/warlords_bastion_cooldown_timer",
+      "comparison": "==",
+      "compare_to": 0
+    },
+    "entity_action": {
+      "type": "origins:and",
+      "actions": [
+        {
+          "type": "origins:apply_effect",
+          "effect": {
+            "effect": "minecraft:resistance",
+            "duration": 120,
+            "amplifier": 1,
+            "is_ambient": false,
+            "show_particles": true,
+            "show_icon": true
+          }
+        },
+        {
+          "type": "origins:apply_effect",
+          "effect": {
+            "effect": "minecraft:absorption",
+            "duration": 160,
+            "amplifier": 1,
+            "is_ambient": false,
+            "show_particles": true,
+            "show_icon": true
+          }
+        },
+        {
+          "type": "runic_races:afflict_hostiles",
+          "radius": 6.0,
+          "effects": [
+            {
+              "effect": "minecraft:weakness",
+              "duration_ticks": 120,
+              "amplifier": 0
+            }
+          ],
+          "knockback": 0.55
+        },
+        {
+          "type": "runic_races:signature_presentation",
+          "key": "CRAGHIDE_WARLORDS_BASTION"
+        },
+        {
+          "type": "origins:change_resource",
+          "resource": "runic_races:craghide/warlords_bastion_cooldown_timer",
+          "change": 760
+        }
+      ]
+    }
+  }
+}

@@ -1,8 +1,8 @@
 # Runic Races
 
-**Choose what you *are*.** Runic Races is a flagship [Origins](https://www.curseforge.com/minecraft/mc-mods/origins-forge) add-on that turns the origin screen into a two-step heritage choice: pick a **family**, then a **race** within it. **54 races across 7 families**, each hand-built on one clean promise — **one signature ability, one passive strength, and one real weakness.** Choose strengths and drawbacks that suit the way you play.
+**Choose what you *are*.** Runic Races is a flagship [Origins](https://www.curseforge.com/minecraft/mc-mods/origins-forge) add-on that turns the origin screen into a two-step heritage choice: pick a **family**, then a **race** within it. **64 races across 9 families**, each hand-built on one clean promise — **one signature ability, one passive strength, and one real weakness.** Choose strengths and drawbacks that suit the way you play.
 
-## The Seven Families
+## The Nine Families
 
 - **Human** *(gold)* — adaptable generalists: Primian, Celeron, Magi, Valen, Colossan, Auroran
 - **Elven** *(magenta)* — arcane grace, frail bodies: High Elf, Dark Elf, Moon Elf, Blood Elf, Ice Elf, Grove Elf, Tide Elf, Astral Elf
@@ -11,6 +11,8 @@
 - **Faeborne** *(teal)* — magic, illusion, and gossamer wings: Changeling, Dryad, Sprite, Nymph, Faerie, Zephyr
 - **Undead** *(purple)* — undeath's gifts and the sun's curse: Zombie, Skeleton, Wraith, Demon, Reaper, Nightborn, Returned, Wailer
 - **Draconic** *(red)* — elemental breath, scaled hide, and flight: Fire Drake, Ice Drake, Sea Serpen, Terra Drake, Volt Drake, Wind Wyrm, Scaleheir, Wyvernkin
+- **Orcish** *(burnt ochre)* — broad-shouldered clan frontliners and war-shamans: Bloodtusk, Ashmaw, Grimseer, Direfang, Craghide
+- **Goblinoid** *(brass-lime)* — sappers, ambushers, bog-alchemists, and cohort tacticians: Sparkfinger, Gloomskulk, Mirecap, Goldtooth, Hobgoblin
 
 ## Signature Moments
 
@@ -34,4 +36,4 @@ Absent mods are silently skipped — Runic Races runs great standalone.
 
 ---
 
-**Requires Origins Forge.** Minecraft 1.20.1 • Forge • Version **1.7.4**.
+**Requires Origins Forge.** Minecraft 1.20.1 • Forge • Version **1.7.5**.

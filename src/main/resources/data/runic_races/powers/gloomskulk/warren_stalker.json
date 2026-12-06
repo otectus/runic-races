@@ -1,0 +1,35 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.gloomskulk.warren_stalker.name",
+  "description": "power.runic_races.gloomskulk.warren_stalker.description",
+  "attack_speed": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.attack_speed",
+      "operation": "multiply_total",
+      "value": 0.12,
+      "name": "Gloomskulk Quickness"
+    }
+  },
+  "mechanics": {
+    "type": "runic_races:racial_traits",
+    "values": {
+      "night_speed": 0.12,
+      "sense_range": 5.0,
+      "sense_targets": 2.0
+    }
+  },
+  "low_light_melee": {
+    "type": "origins:conditioned_attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.attack_damage",
+      "operation": "multiply_total",
+      "value": 0.15,
+      "name": "Warren Ambush"
+    },
+    "condition": {
+      "type": "runic_races:racial_environment",
+      "predicate": "low_light"
+    }
+  }
+}

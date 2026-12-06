@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:goldtooth_icon"
+  },
+  "order": 903,
+  "impact": 2,
+  "name": "origin.runic_races.goldtooth.name",
+  "description": "origin.runic_races.goldtooth.description",
+  "powers": [
+    "runic_races:goldtooth/plunderers_gambit",
+    "runic_races:goldtooth/nose_for_shiny",
+    "runic_races:goldtooth/greedy_burden"
+  ]
+}

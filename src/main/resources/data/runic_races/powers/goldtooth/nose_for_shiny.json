@@ -1,0 +1,30 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.goldtooth.nose_for_shiny.name",
+  "description": "power.runic_races.goldtooth.nose_for_shiny.description",
+  "luck": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.luck",
+      "operation": "addition",
+      "value": 1.0,
+      "name": "Goldtooth Fortune"
+    }
+  },
+  "speed": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.movement_speed",
+      "operation": "multiply_total",
+      "value": 0.12,
+      "name": "Goldtooth Fleetfoot"
+    }
+  },
+  "mining": {
+    "type": "origins:modify_break_speed",
+    "modifier": {
+      "operation": "multiply_total_multiplicative",
+      "value": 0.15
+    }
+  }
+}

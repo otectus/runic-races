@@ -36,6 +36,7 @@ public final class WeaknessCueRegistry {
         // beyond vanilla's own burning feedback. Dryad's triple damage earns the
         // loudest one; the frost-kin get a melting-rime hiss.
         override("dryad", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_KINDLING);
+        override("mirecap", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_KINDLING);
         override("ice_drake", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_THAW);
         override("frost_one", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_THAW);
 

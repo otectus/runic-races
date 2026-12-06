@@ -23,10 +23,9 @@ def ability_icon(stem):
         return master.convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
 
 
-def pixel_ability_icon(stem):
-    """Reduce a painted master to a palette-limited native 16px texture."""
-    with Image.open(MASTERS / f"{stem}.webp") as master:
-        image = master.convert("RGB")
+def quantize_pixel_icon(master):
+    """Reduce a square 64px+ ability icon to a palette-limited native 16px texture."""
+    image = master.convert("RGB")
     # Trim the ornate outermost master border so the subject owns more of 16px.
     inset = max(1, image.width // 25)
     image = image.crop((inset, inset, image.width - inset, image.height - inset))
@@ -62,6 +61,12 @@ def pixel_ability_icon(stem):
     draw.line((3, 0, 6, 0), fill=accent + (255,))
     draw.line((9, 15, 12, 15), fill=accent + (255,))
     return image
+
+
+def pixel_ability_icon(stem):
+    """Reduce a painted master to a palette-limited native 16px texture."""
+    with Image.open(MASTERS / f"{stem}.webp") as master:
+        return quantize_pixel_icon(master)
 
 
 def pixel_pack_icon():

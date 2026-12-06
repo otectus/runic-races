@@ -1,0 +1,32 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.craghide.titans_frame.name",
+  "description": "power.runic_races.craghide.titans_frame.description",
+  "health": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.max_health",
+      "operation": "addition",
+      "value": 4.0,
+      "name": "Craghide Vitality"
+    }
+  },
+  "toughness": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.armor_toughness",
+      "operation": "addition",
+      "value": 2.0,
+      "name": "Craghide Toughness"
+    }
+  },
+  "kb": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.knockback_resistance",
+      "operation": "addition",
+      "value": 0.4,
+      "name": "Craghide Poise"
+    }
+  }
+}

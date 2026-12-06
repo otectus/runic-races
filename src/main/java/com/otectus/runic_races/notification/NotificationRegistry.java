@@ -48,6 +48,7 @@ public final class NotificationRegistry {
         // ----- Tight space / claustrophobia (shared TIGHT_SPACE bit) -----
         register("sky_one",   RaceStateFlags.TIGHT_SPACE, "sky_one.tight_space",   "gray");
         register("wind_wyrm", RaceStateFlags.TIGHT_SPACE, "wind_wyrm.tight_space", "white");
+        register("direfang",  RaceStateFlags.TIGHT_SPACE, "direfang.tight_space",  "gold");
 
         // ----- Fire vulnerability (shared FIRE_VULNERABLE bit) -----
         register("dryad",      RaceStateFlags.FIRE_VULNERABLE, "dryad.fire",      "red");
@@ -56,9 +57,11 @@ public final class NotificationRegistry {
         register("ice_drake",  RaceStateFlags.FIRE_VULNERABLE, "ice_drake.fire",  "aqua");
         register("frost_one",  RaceStateFlags.FIRE_VULNERABLE, "frost_one.fire",  "aqua");
         register("sea_serpen", RaceStateFlags.FIRE_VULNERABLE, "sea_serpen.fire", "blue");
+        register("mirecap",    RaceStateFlags.FIRE_VULNERABLE, "mirecap.fire",    "red");
 
         // ----- Open-sky weakness (OPEN_SKY bit) -----
         register("volt_drake", RaceStateFlags.OPEN_SKY, "volt_drake.open_sky", "yellow");
+        register("gloomskulk", RaceStateFlags.OPEN_SKY, "gloomskulk.open_sky", "yellow");
 
         // ----- Submerged weaknesses (SUBMERGED_WEAK bit) -----
         // DRY_SLUGGISH (Sea Serpen with eyes above water) stays rune-only: it would
@@ -67,9 +70,11 @@ public final class NotificationRegistry {
         register("volt_drake", RaceStateFlags.SUBMERGED_WEAK, "volt_drake.submerged", "yellow");
         register("iron_one",   RaceStateFlags.SUBMERGED_WEAK, "iron_one.submerged",   "gray");
         register("sky_one",    RaceStateFlags.SUBMERGED_WEAK, "sky_one.submerged",    "white");
+        register("ashmaw",     RaceStateFlags.SUBMERGED_WEAK, "ashmaw.submerged",     "gold");
 
-        // ----- Canine ravenous hunger (RAVENOUS bit) -----
-        register("canine", RaceStateFlags.RAVENOUS, "canine.ravenous", "green");
+        // ----- Canine / Direfang ravenous hunger (RAVENOUS bit) -----
+        register("canine",   RaceStateFlags.RAVENOUS, "canine.ravenous",   "green");
+        register("direfang", RaceStateFlags.RAVENOUS, "direfang.ravenous", "gold");
 
         // ----- Faerie cold iron (COLD_IRON_GRIP bit) -----
         register("faerie", RaceStateFlags.COLD_IRON_GRIP, "faerie.cold_iron", "light_purple");

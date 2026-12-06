@@ -180,12 +180,15 @@ public final class AbilityEvents {
     }
     @SubscribeEvent public static void consumed(LivingEntityUseItemEvent.Finish e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
-        var s = AbilityService.session(p); if (s == null || s.tuning == null) return;
-        if (s.tuning.kind() == AbilityKind.TIDE_ELF && e.getItem().getItem() instanceof PotionItem)
+        var s = AbilityService.session(p); if (s == null) return;
+        if (s.tuning != null && s.tuning.kind() == AbilityKind.TIDE_ELF && e.getItem().getItem() instanceof PotionItem)
             AbilityService.refreshGillsFromDrink(p, s);
-        if (s.tuning.kind() == AbilityKind.MOSS_ONE && e.getItem().is(RacialTags.MUSHROOM_FOOD) && e.getItem().isEdible()) {
-            var food = p.getFoodData(); food.setFoodLevel(Math.min(20, food.getFoodLevel() + (int)s.trait("food_bonus")));
-            food.setSaturation(Math.min(food.getFoodLevel(), food.getSaturationLevel() + (float)s.trait("saturation_bonus")));
+        if (s.trait("food_bonus") > 0 && e.getItem().isEdible()) {
+            boolean isMossOne = s.tuning != null && s.tuning.kind() == AbilityKind.MOSS_ONE;
+            if (!isMossOne || e.getItem().is(RacialTags.MUSHROOM_FOOD)) {
+                var food = p.getFoodData(); food.setFoodLevel(Math.min(20, food.getFoodLevel() + (int)s.trait("food_bonus")));
+                food.setSaturation(Math.min(food.getFoodLevel(), food.getSaturationLevel() + (float)s.trait("saturation_bonus")));
+            }
         }
     }
     @SubscribeEvent public static void interaction(PlayerInteractEvent e) {

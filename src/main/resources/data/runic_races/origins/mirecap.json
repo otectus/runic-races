@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:mirecap_icon"
+  },
+  "order": 902,
+  "impact": 2,
+  "name": "origin.runic_races.mirecap.name",
+  "description": "origin.runic_races.mirecap.description",
+  "powers": [
+    "runic_races:mirecap/noxious_flask",
+    "runic_races:mirecap/bog_brewed_immunity",
+    "runic_races:mirecap/spore_tinder"
+  ]
+}

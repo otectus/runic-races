@@ -1,8 +1,15 @@
 # Runic Races
 
-A flagship Origins add-on for the **Runecraft** modpack. 54 races across 7 families, each with exactly one active ability, one passive strength, and one weakness — plus environmental interactions and deep integration with Runecraft's mod ecosystem. Pick a **family** first, then a **race** within it. With Pehkui installed, each race also has its own **height** (0.45–1.30), clustered by family so a party reads at a glance.
+A flagship Origins add-on for the **Runecraft** modpack. 64 races across 9 families, each with exactly one active ability, one passive strength, and one weakness — plus environmental interactions and deep integration with Runecraft's mod ecosystem. Pick a **family** first, then a **race** within it. With Pehkui installed, each race also has its own **height** (0.45–1.30), clustered by family so a party reads at a glance.
 
 **Minecraft 1.20.1 | Forge | Requires Origins Forge**
+
+## Documentation
+
+Browse the full [documentation hub](docs/README.md) or start with [Getting Started](docs/GETTING_STARTED.md):
+
+- **Players:** [Selection & Heritage Orb](docs/SELECTION_AND_HERITAGE.md) · [All 64 Races](docs/RACES.md) · [Wings, Flight & VFX](docs/WINGS_AND_VFX.md) · [FAQ & Troubleshooting](docs/FAQ.md)
+- **Server Owners & Pack Makers:** [Commands](docs/COMMANDS.md) · [Configuration](docs/CONFIGURATION.md) · [Compatibility](docs/COMPATIBILITY.md) · [Pack Authors](docs/PACK_AUTHORS.md)
 
 ## Races
 
@@ -95,6 +102,26 @@ A flagship Origins add-on for the **Runecraft** modpack. 54 races across 7 famil
 | **Wyvernkin** | Venom Swoop | Lean Wings / Exposed Membranes |
 
 
+### Orcish (5) — heavy frontliners, war-rites, clan endurance
+| Race | Active | Passive / Weakness |
+|------|--------|--------------------|
+| **Bloodtusk** | Savage Cleave | Battleborn Grit / Reckless Blood |
+| **Ashmaw** | Cinder Slam | Slag-Tempered Hide / Quenched Iron |
+| **Grimseer** | Ancestral Drums | Spirit-Speaker's Calling / Burden of the Ancestors |
+| **Direfang** | Harrier's Lunge | Outrider's Stride / Caged Steppe-Born |
+| **Craghide** | Warlord's Bastion | Titan's Frame / Ponderous Frame |
+
+
+### Goblinoid (5) — sappers, ambushers, alchemists, cohort tacticians
+| Race | Active | Passive / Weakness |
+|------|--------|--------------------|
+| **Sparkfinger** | Rigged Charge | Blast-Proof Singe / Scrappy Frame |
+| **Gloomskulk** | Smoke Skitter | Warren Stalker / Torch-Shy |
+| **Mirecap** | Noxious Flask | Bog-Brewed Immunity / Spore-Tinder |
+| **Goldtooth** | Plunderer's Gambit | Nose for Shiny / Greedy Burden |
+| **Hobgoblin** | Cohort Command | Formation Discipline / Rigid Doctrine |
+
+
 ## Mod Integrations
 
 All integrations are optional and config-toggleable. If a mod is absent, its features are silently skipped.
@@ -115,7 +142,7 @@ Magi's Arcane Overflow is cooldown-only on a standalone install instead of silen
 ## Installation
 
 1. Requires **Origins Forge** (1.10.0.9+) installed in the modpack
-2. Drop `runic_races-1.7.4.jar` into the `mods/` folder (required on **both** client and server)
+2. Drop `runic_races-1.7.5.jar` into the `mods/` folder (required on **both** client and server)
 3. **Remove** the old KubeJS Runic Races datapack if present (`kubejs/data/runic_races/`)
 4. Existing players with preserved race names will keep their selection
 
@@ -176,7 +203,7 @@ confirmed hits, ally wards, healing fields and movement trails. See
 ## Commands
 
 - `/runicraces info [player]` — Show selected race
-- `/runicraces list` — List all 37 races by family
+- `/runicraces list` — List all 64 races by family
 - `/runicraces debug` — Show current attribute values
 - `/runicraces validate` — (op) Cross-check the race registry against loaded origins/powers — run after editing datapacks
 - `/runicraces state <player>` — (op) Dump a player's effective race state (flags, cooldowns, adaptation stacks)
@@ -194,7 +221,7 @@ confirmed hits, ally wards, healing fields and movement trails. See
 ```bash
 # Place the compile-only dependency jars in Dependencies/ (gitignored), then:
 ./gradlew build
-# Output: build/libs/runic_races-1.7.4.jar
+# Output: build/libs/runic_races-1.7.5.jar
 ```
 
 **Required:** `origins-forge`, `apoli-forge`, `calio-forge`. Apoli and Calio ship *inside*
@@ -205,9 +232,13 @@ the Origins `-all` jar under `META-INF/jarjar/` — extract them:
 `curios` (local jars from Modrinth). **Apotheosis**, **Pehkui**, and **Feathers** resolve from
 Maven automatically (CurseMaven / Modrinth) — no local jar needed.
 
+## Version 1.7.5
+
+1.7.5 expands the roster to **64 races across 9 families** with the **Orcish** (`bloodtusk`, `ashmaw`, `grimseer`, `direfang`, `craghide`) and **Goblinoid** (`sparkfinger`, `gloomskulk`, `mirecap`, `goldtooth`, `hobgoblin`) heritages, all with ability icons (70 in total). It also fixes a server crash when a slot-granting race (every Elven, Dwarven, Faeborne and Undead race) is chosen on packs that run Accessories with its Curios compatibility layer.
+
 ## Version 1.7.4
 
-The ability HUD now shows the configured key for each action. Its 60 illustrated icons are 64×64 by default. For 16×16 pixel art, enable **Runic Races: Pixel Abilities** in **Options → Resource Packs**.
+1.7.4 shows the configured key for each action on the ability HUD. Its illustrated icons are 64×64 by default. For 16×16 pixel art, enable **Runic Races: Pixel Abilities** in **Options → Resource Packs**.
 
 ## Version 1.7.3
 
@@ -221,10 +252,10 @@ descents as longer falls (server setting `movement.smallRaceJumpCompensation`, s
 
 ## Version 1.7.2
 
-1.7.2 is a server performance and stability update with no gameplay or balance changes. Cooldown countdowns now update only the changed value for the owner and nearby players. Racial particle shapes arrive as one packet per nearby player. State runes no longer flicker when two powers report the same condition. Integration toggles take effect in every world and on config reload. Both the client and the server must run 1.7.2 (network protocol 5). Server operators can inspect Runic Races' network and per-player state with `/runicraces diagnostics`. See the [1.7.2 validation record](docs/VALIDATION_1.7.2.md).
+1.7.2 is a server performance and stability update with no gameplay or balance changes. Cooldown countdowns now update only the changed value for the owner and nearby players. Racial particle shapes arrive as one packet per nearby player. State runes no longer flicker when two powers report the same condition. Integration toggles take effect in every world and on config reload. Both the client and the server must run 1.7.2 (network protocol 5). Server operators can inspect Runic Races' network and per-player state with `/runicraces diagnostics`. See [Configuration](docs/CONFIGURATION.md#network) and [Commands](docs/COMMANDS.md) for network options and diagnostics.
 
 Seventeen new races retain the original three-power presentation. Use the Origins primary active key; release and press again for Starbound Thread recall or to leave Shellfast. Zephyr also uses the existing wing controls. Wyvernkin glides without a powered flap.
 
 New racial cooldowns survive death, race changes and reconnects, and pause while offline. Cooldown debt keeps ticking online even after changing race. Updating both the client and server is required. The old Reaper revival resource keeps its original identity and is separate from Returned.
 
-See the [complete new-race reference](docs/EXPANSION_1.7.0_REFERENCE.md), [pack-author guide](docs/PACK_AUTHOR_1.7.0.md), and [implementation and validation record](docs/VALIDATION_1.7.0.md).
+See the [complete race reference](docs/RACES.md) and [pack-author guide](docs/PACK_AUTHORS.md).

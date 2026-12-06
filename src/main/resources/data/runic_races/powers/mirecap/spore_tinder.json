@@ -1,0 +1,20 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.mirecap.spore_tinder.name",
+  "description": "power.runic_races.mirecap.spore_tinder.description",
+  "health": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.max_health",
+      "operation": "addition",
+      "value": -3.0,
+      "name": "Mirecap Frame"
+    }
+  },
+  "mechanics": {
+    "type": "runic_races:racial_traits",
+    "values": {
+      "fire_extra": 0.35
+    }
+  }
+}

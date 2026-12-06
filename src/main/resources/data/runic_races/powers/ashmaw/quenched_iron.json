@@ -1,0 +1,51 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.ashmaw.quenched_iron.name",
+  "description": "power.runic_races.ashmaw.quenched_iron.description",
+  "slow": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.movement_speed",
+      "operation": "multiply_total",
+      "value": -0.08,
+      "name": "Ashmaw Heavy Gait"
+    }
+  },
+  "wet_atk_slow": {
+    "type": "origins:conditioned_attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.attack_speed",
+      "operation": "multiply_total",
+      "value": -0.15,
+      "name": "Quenched Swing"
+    },
+    "condition": {
+      "type": "runic_races:racial_environment",
+      "predicate": "wet"
+    }
+  },
+  "wet_vuln": {
+    "type": "origins:modify_damage_taken",
+    "condition": {
+      "type": "runic_races:racial_environment",
+      "predicate": "wet"
+    },
+    "damage_condition": {
+      "type": "origins:or",
+      "conditions": [
+        {
+          "type": "origins:name",
+          "name": "freeze"
+        },
+        {
+          "type": "origins:name",
+          "name": "drown"
+        }
+      ]
+    },
+    "modifier": {
+      "operation": "multiply_total_multiplicative",
+      "value": 0.25
+    }
+  }
+}

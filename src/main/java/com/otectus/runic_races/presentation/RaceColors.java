@@ -46,6 +46,10 @@ public final class RaceColors {
     public static final DustParticleOptions TIDAL_TEAL = dust(0x3ECFC0);
     /** Valen / Iron One — burnished iron gray. */
     public static final DustParticleOptions IRON_GRAY = dust(0xB9C0C8);
+    /** Orcish — burnt war-ochre. */
+    public static final DustParticleOptions ORCISH_OCHRE = dust(0xD87A2E);
+    /** Goblinoid — alchemical brass-lime. */
+    public static final DustParticleOptions GOBLINOID_LIME = dust(0xA8CF38);
 
     private RaceColors() {}
 }

@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:ashmaw_icon"
+  },
+  "order": 801,
+  "impact": 2,
+  "name": "origin.runic_races.ashmaw.name",
+  "description": "origin.runic_races.ashmaw.description",
+  "powers": [
+    "runic_races:ashmaw/cinder_slam",
+    "runic_races:ashmaw/slag_tempered_hide",
+    "runic_races:ashmaw/quenched_iron"
+  ]
+}

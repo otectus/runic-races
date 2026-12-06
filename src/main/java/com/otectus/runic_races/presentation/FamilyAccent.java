@@ -8,7 +8,7 @@ import java.util.Locale;
  *
  * Palette chosen to match the existing command-layer conventions:
  * Human gold, Elven magenta, Dwarven slate, Bestial green, Faeborne teal,
- * Undead purple, Draconic red.
+ * Undead purple, Draconic red, Orcish burnt war-ochre, Goblinoid brass-lime.
  *
  * NOTE: each constant name must equal the family id upper-cased — {@link #forFamily}
  * resolves via {@code valueOf(family.toUpperCase())}.
@@ -21,6 +21,8 @@ public enum FamilyAccent {
     FAEBORNE(0xFF55E0C0, 0xFF1E5A4C, 1.25f),
     UNDEAD(0xFF9B59D9, 0xFF3F1E6A, 0.7f),
     DRACONIC(0xFFD94A2B, 0xFF6A1F10, 0.85f),
+    ORCISH(0xFFD87A2E, 0xFF633210, 0.78f),
+    GOBLINOID(0xFFA8CF38, 0xFF475914, 1.20f),
     UNKNOWN(0xFFCCCCCC, 0xFF555555, 1.0f);
 
     private final int accentColor;

@@ -49,6 +49,12 @@ public class IntegrationManager {
     private static final List<Adapter> adapters = new ArrayList<>();
     /** Settings the online players were last synchronized against, per adapter. */
     private static final Map<String, String> syncedSettings = new HashMap<>();
+    /**
+     * Adapters whose mod is present but binary-incompatible with the API we compiled against
+     * (a {@link LinkageError}, e.g. a compat layer reporting a mod id it only partly emulates).
+     * They are skipped for the rest of the JVM instead of crashing every player tick.
+     */
+    private static final java.util.Set<String> incompatible = new java.util.HashSet<>();
     private static boolean registered = false;
 
     /** Common setup runs on dedicated servers and clients; no SERVER config may be read here. */
@@ -183,7 +189,7 @@ public class IntegrationManager {
             integration.init();
             adapters.add(new Adapter(integration, configEnabled, settings));
             RunicRacesMod.LOGGER.info("[RunicRaces] {} integration loaded successfully", modName);
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             RunicRacesMod.LOGGER.error("[RunicRaces] Failed to load {} integration", modName, e);
         }
     }
@@ -211,7 +217,7 @@ public class IntegrationManager {
     public static boolean isIntegrationActive(String name) {
         for (Adapter adapter : adapters) {
             if (adapter.integration().getName().equals(name)) {
-                return adapter.enabled().getAsBoolean();
+                return !incompatible.contains(name) && adapter.enabled().getAsBoolean();
             }
         }
         return false;
@@ -227,9 +233,16 @@ public class IntegrationManager {
     }
 
     private static void syncOne(ModIntegration integration, ServerPlayer player) {
+        if (incompatible.contains(integration.getName())) return;
         try {
             integration.syncPlayer(player);
             RRMetrics.add(RRMetrics.Counter.INTEGRATION_SYNCS);
+        } catch (LinkageError e) {
+            // An optional mod's API is missing a member we call. Disable the adapter once,
+            // loudly, rather than letting the Error escape the player tick and stop the server.
+            incompatible.add(integration.getName());
+            RunicRacesMod.LOGGER.error("[RunicRaces] {} integration disabled: the installed {} is not API-compatible "
+                    + "with this Runic Races build", integration.getName(), integration.getName(), e);
         } catch (Exception e) {
             RunicRacesMod.LOGGER.error("[RunicRaces] Failed to sync {} for {}: {}",
                     integration.getName(), player.getGameProfile().getName(), e.getMessage());

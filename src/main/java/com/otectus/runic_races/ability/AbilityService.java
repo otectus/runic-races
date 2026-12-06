@@ -191,15 +191,16 @@ public final class AbilityService {
     public static void tick(ServerPlayer p) {
         String race = RaceHelper.getRaceName(p).orElse("");
         AbilityKind kind = AbilityKind.forRace(race).orElse(null);
+        boolean hasTraits = IPowerContainer.hasPower(p, com.otectus.runic_races.registry.ModPowerFactories.RACIAL_TRAITS.get());
         Session s = session(p);
-        if (s == null && kind == null && !p.getPersistentData().contains(SAVE_KEY)) return;
+        if (s == null && kind == null && !hasTraits && !p.getPersistentData().contains(SAVE_KEY)) return;
         if (s == null) { s = create(p); SESSIONS.put(p.getUUID(), s); }
         s.cooldowns.tick();
         if (!race.equals(s.race)) { clearCast(p, s); s.generation = UUID.randomUUID(); s.race = race; s.tuning = null; s.traits = Map.of(); }
-        if (p.tickCount % 10 == 0 || s.tuning == null) {
+        if (p.tickCount % 10 == 0 || (kind != null && s.tuning == null) || (hasTraits && s.traits.isEmpty())) {
             AbilityTuning current = kind == null ? null : resolve(p, kind);
             if (!Objects.equals(current, s.tuning)) clearCast(p, s);
-            s.tuning = current; s.traits = current == null ? Map.of() : traits(p);
+            s.tuning = current; s.traits = traits(p);
         }
         if (!p.isAlive()) { clearCast(p, s); save(p); return; }
         long now = now(p);
@@ -265,9 +266,15 @@ public final class AbilityService {
         modifiers(p, s, movement);
         if (p.tickCount % 20 == 0) {
             save(p);
-            if (kind == AbilityKind.WAILER) for (LivingEntity e : TargetPolicy.nearby(p, p.position(), Math.min(8, s.trait("sense_range")),
-                    e -> TargetPolicy.threat(p, e) && e.getHealth() < e.getMaxHealth() * 0.5 && TargetPolicy.visible(p, e), (int)Math.min(3, s.trait("sense_targets"))))
-                ownerCue(p, e.getBoundingBox().getCenter(), "deathwatch");
+            if (kind == AbilityKind.WAILER) {
+                for (LivingEntity e : TargetPolicy.nearby(p, p.position(), Math.min(8, s.trait("sense_range")),
+                        e -> TargetPolicy.threat(p, e) && e.getHealth() < e.getMaxHealth() * 0.5 && TargetPolicy.visible(p, e), (int)Math.min(3, s.trait("sense_targets"))))
+                    ownerCue(p, e.getBoundingBox().getCenter(), "deathwatch");
+            } else if (s.trait("sense_range") > 0) {
+                for (LivingEntity e : TargetPolicy.nearby(p, p.position(), Math.min(8, s.trait("sense_range")),
+                        e -> TargetPolicy.threat(p, e) && TargetPolicy.visible(p, e), (int)Math.min(3, Math.max(1, s.trait("sense_targets")))))
+                    ownerCue(p, e.getBoundingBox().getCenter(), "reveal");
+            }
         }
         if (p.tickCount % 10 == 0 || s.dry != wasDry) sync(p, s);
     }
@@ -305,9 +312,9 @@ public final class AbilityService {
         if (s.dry) speed -= s.trait("dry_slow");
         if (s.cold) attack -= s.trait("cold_attack_slow");
         if (kind == AbilityKind.MOUNTAIN_ONE && RacialEnvironment.stoneFooting(p)) kb += s.trait("stone_knockback");
-        if (kind == AbilityKind.BOVINE && p.onGround() && p.isSprinting()) speed += s.trait("sprint_speed");
-        if (kind == AbilityKind.RETURNED && p.getHealth() < p.getMaxHealth() * 0.5) kb += s.trait("low_health_knockback");
-        if (kind == AbilityKind.NIGHTBORN && RacialEnvironment.night(p) && p.getFoodData().getFoodLevel() >= s.trait("night_food")) speed += s.trait("night_speed");
+        if (s.trait("sprint_speed") > 0 && p.onGround() && p.isSprinting()) speed += s.trait("sprint_speed");
+        if (s.trait("low_health_knockback") > 0 && p.getHealth() < p.getMaxHealth() * 0.5) kb += s.trait("low_health_knockback");
+        if (s.trait("night_speed") > 0 && RacialEnvironment.night(p) && p.getFoodData().getFoodLevel() >= s.trait("night_food")) speed += s.trait("night_speed");
         if (s.live(now(p))) {
             if (kind == AbilityKind.NIGHTBORN) speed += s.tuning.number("speed");
             if (kind == AbilityKind.WAILER && s.windup > 0) speed -= s.tuning.number("speed");

@@ -58,13 +58,17 @@ public class AfflictHostilesAction extends EntityAction<AfflictHostilesAction.Co
     public record Configuration(
             double radius,
             List<EffectSpec> effects,
-            int setOnFireSeconds
+            int setOnFireSeconds,
+            float damage,
+            double knockback
     ) implements IDynamicFeatureConfiguration {
         public static final Codec<Configuration> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(
                         Codec.doubleRange(0.0, 128.0).optionalFieldOf("radius", 6.0).forGetter(Configuration::radius),
                         EffectSpec.CODEC.listOf().optionalFieldOf("effects", List.of()).forGetter(Configuration::effects),
-                        Codec.INT.optionalFieldOf("set_on_fire_seconds", 0).forGetter(Configuration::setOnFireSeconds)
+                        Codec.INT.optionalFieldOf("set_on_fire_seconds", 0).forGetter(Configuration::setOnFireSeconds),
+                        Codec.floatRange(0.0f, 100.0f).optionalFieldOf("damage", 0.0f).forGetter(Configuration::damage),
+                        Codec.doubleRange(0.0, 5.0).optionalFieldOf("knockback", 0.0).forGetter(Configuration::knockback)
                 ).apply(instance, Configuration::new)
         );
     }
@@ -108,6 +112,20 @@ public class AfflictHostilesAction extends EntityAction<AfflictHostilesAction.Co
                 int previousFire = target.getRemainingFireTicks();
                 target.setSecondsOnFire(config.setOnFireSeconds());
                 afflicted |= target.getRemainingFireTicks() > previousFire;
+            }
+            if (config.damage() > 0.0f) {
+                // Racial provenance: an AoE must not count as a direct melee swing (venom,
+                // lifesteal and prepared-strike riders key off playerAttack sources).
+                afflicted |= target.hurt(new com.otectus.runic_races.ability.RacialDamageSource(caster, false), config.damage());
+            }
+            if (config.knockback() > 0.0 && target.isAlive()) {
+                double dx = caster.getX() - target.getX();
+                double dz = caster.getZ() - target.getZ();
+                if (dx * dx + dz * dz < 1.0e-6) {
+                    dx = 0.01;
+                }
+                target.knockback(config.knockback(), dx, dz);
+                afflicted = true;
             }
             if (afflicted && caster instanceof net.minecraft.server.level.ServerPlayer player)
                 com.otectus.runic_races.ability.AbilityFeedback.affliction(player, target, race);

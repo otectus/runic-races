@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:sparkfinger_icon"
+  },
+  "order": 900,
+  "impact": 3,
+  "name": "origin.runic_races.sparkfinger.name",
+  "description": "origin.runic_races.sparkfinger.description",
+  "powers": [
+    "runic_races:sparkfinger/rigged_charge",
+    "runic_races:sparkfinger/blast_proof_singe",
+    "runic_races:sparkfinger/scrappy_frame"
+  ]
+}

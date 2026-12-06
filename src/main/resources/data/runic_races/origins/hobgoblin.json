@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:hobgoblin_icon"
+  },
+  "order": 904,
+  "impact": 2,
+  "name": "origin.runic_races.hobgoblin.name",
+  "description": "origin.runic_races.hobgoblin.description",
+  "powers": [
+    "runic_races:hobgoblin/cohort_command",
+    "runic_races:hobgoblin/formation_discipline",
+    "runic_races:hobgoblin/rigid_doctrine"
+  ]
+}

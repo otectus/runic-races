@@ -1,0 +1,32 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.craghide.ponderous_frame.name",
+  "description": "power.runic_races.craghide.ponderous_frame.description",
+  "speed": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.movement_speed",
+      "operation": "multiply_total",
+      "value": -0.08,
+      "name": "Craghide Bulk"
+    }
+  },
+  "attack_speed": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.attack_speed",
+      "operation": "multiply_total",
+      "value": -0.08,
+      "name": "Craghide Heft"
+    }
+  },
+  "swim": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "forge:swim_speed",
+      "operation": "multiply_total",
+      "value": -0.2,
+      "name": "Craghide Sinking"
+    }
+  }
+}

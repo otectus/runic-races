@@ -1,0 +1,41 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.mirecap.bog_brewed_immunity.name",
+  "description": "power.runic_races.mirecap.bog_brewed_immunity.description",
+  "poison_imm": {
+    "type": "origins:effect_immunity",
+    "effect": "minecraft:poison"
+  },
+  "hunger_imm": {
+    "type": "origins:effect_immunity",
+    "effect": "minecraft:hunger"
+  },
+  "magic": {
+    "type": "origins:modify_damage_dealt",
+    "damage_condition": {
+      "type": "origins:or",
+      "conditions": [
+        {
+          "type": "origins:name",
+          "name": "magic"
+        },
+        {
+          "type": "origins:name",
+          "name": "indirectMagic"
+        }
+      ]
+    },
+    "modifier": {
+      "operation": "multiply_total_multiplicative",
+      "value": 0.08
+    }
+  },
+  "bog_home": {
+    "type": "runic_races:biome_affinity",
+    "name": "power.runic_races.mirecap.bog_brewed_immunity.name",
+    "description": "power.runic_races.mirecap.bog_brewed_immunity.description",
+    "home_biome_tag": "runic_races:bog_homes",
+    "speed_bonus": 0.1,
+    "check_interval": 40
+  }
+}

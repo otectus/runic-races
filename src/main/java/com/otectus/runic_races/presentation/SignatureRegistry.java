@@ -1023,6 +1023,152 @@ public final class SignatureRegistry {
                 List.of(new SfxSpec(SoundEvents.LAVA_EXTINGUISH, 0.25f, 1.7f)),
                 List.of(new VfxSpec(ParticleTypes.SMOKE, 3, 0.2, 0.3, 0.2, 0.02)),
                 null, 0, Intensity.MINOR));
+
+        // ----- Orcish: chest-roar shockwaves — stance gather then radial ground burst -----
+        ENTRIES.put(SignatureKey.BLOODTUSK_SAVAGE_CLEAVE, new SignatureEntry(
+                "message.runic_races.bloodtusk.savage_cleave",
+                ChatFormatting.RED, true,
+                List.of(
+                        new SfxSpec(SoundEvents.RAVAGER_ROAR, 0.65f, 0.85f),
+                        new SfxSpec(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 0.7f).delayed(4),
+                        new SfxSpec(SoundEvents.RAVAGER_ATTACK, 0.8f, 0.9f).delayed(4)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.EMBER_SCALE, 12, 1.2, 0.0, 1.2, 0.14, SignatureEntry.Shape.RING_IN),
+                        new VfxSpec(ModParticles.EMBER_SCALE, 18, 2.2, 1.0, 0.4, 0.16, SignatureEntry.Shape.ARC).delayed(4),
+                        new VfxSpec(ModParticles.ROCK_CHIP, 12, 2.0, 0.0, 2.0, 0.08, SignatureEntry.Shape.SPOKES).delayed(6)
+                ),
+                CueType.HEARTBEAT_FLASH, 14, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.ASHMAW_CINDER_SLAM, new SignatureEntry(
+                "message.runic_races.ashmaw.cinder_slam",
+                ChatFormatting.GOLD, true,
+                List.of(
+                        new SfxSpec(SoundEvents.FIRECHARGE_USE, 0.7f, 0.75f),
+                        new SfxSpec(SoundEvents.ANVIL_LAND, 0.55f, 0.6f).delayed(5),
+                        new SfxSpec(SoundEvents.GENERIC_EXPLODE, 0.5f, 0.85f).delayed(5)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.EMBER_SCALE, 10, 0.4, 1.0, 0.4, 0.05),
+                        new VfxSpec(ModParticles.EMBER_SCALE, 24, 4.5, 0.0, 4.5, 0.14, SignatureEntry.Shape.RING).delayed(5),
+                        new VfxSpec(ModParticles.ROCK_CHIP, 14, 1.8, 2.2, 1.8, 0.15, SignatureEntry.Shape.BURST_UP).delayed(6)
+                ),
+                CueType.HEAT_SHIMMER, 16, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.GRIMSEER_ANCESTRAL_DRUMS, new SignatureEntry(
+                "message.runic_races.grimseer.ancestral_drums",
+                ChatFormatting.AQUA, true,
+                List.of(
+                        new SfxSpec(() -> SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 1.0f, 0.6f, 0),
+                        new SfxSpec(SoundEvents.WARDEN_HEARTBEAT, 0.8f, 0.9f).delayed(5),
+                        new SfxSpec(SoundEvents.ILLUSIONER_PREPARE_MIRROR, 0.6f, 0.85f).delayed(5)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.RUNE_GLYPH, 14, 1.6, 0.0, 1.6, 0.015, SignatureEntry.Shape.SIGIL),
+                        new VfxSpec(ModParticles.SOUL_WISP, 20, 3.8, 0.0, 3.8, 0.09, SignatureEntry.Shape.RING).delayed(5),
+                        new VfxSpec(ModParticles.RUNE_GLYPH, 12, 0.8, 2.2, 0.8, 0.04, SignatureEntry.Shape.HELIX).delayed(8)
+                ),
+                CueType.VIGNETTE_PULSE, 16, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.DIREFANG_HARRIERS_LUNGE, new SignatureEntry(
+                "message.runic_races.direfang.harriers_lunge",
+                ChatFormatting.GOLD, true,
+                List.of(
+                        new SfxSpec(SoundEvents.WOLF_GROWL, 0.7f, 0.75f),
+                        new SfxSpec(SoundEvents.TRIDENT_RIPTIDE_1, 0.75f, 1.05f).delayed(3)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.GALE_STREAK, 10, 1.0, 0.0, 1.0, 0.15, SignatureEntry.Shape.RING_IN),
+                        new VfxSpec(ModParticles.GALE_STREAK, 16, 2.2, 0.9, 0.4, 0.22, SignatureEntry.Shape.ARC).delayed(3),
+                        new VfxSpec(ModParticles.ROCK_CHIP, 10, 1.0, 1.4, 1.0, 0.12, SignatureEntry.Shape.BURST_UP).delayed(5)
+                ),
+                CueType.WIND_STREAK, 10, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.CRAGHIDE_WARLORDS_BASTION, new SignatureEntry(
+                "message.runic_races.craghide.warlords_bastion",
+                ChatFormatting.GOLD, true,
+                List.of(
+                        new SfxSpec(SoundEvents.SHIELD_BLOCK, 1.0f, 0.7f),
+                        new SfxSpec(() -> SoundEvents.RAID_HORN.value(), 0.65f, 0.85f, 4)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.ROCK_CHIP, 14, 1.3, 1.8, 0.9, 0.02, SignatureEntry.Shape.SHIELD),
+                        new VfxSpec(ModParticles.RUNE_GLYPH, 16, 2.4, 2.1, 2.4, 0.025, SignatureEntry.Shape.DOME).delayed(4),
+                        new VfxSpec(ModParticles.ROCK_CHIP, 16, 4.5, 0.0, 4.5, 0.12, SignatureEntry.Shape.RING).delayed(7)
+                ),
+                CueType.SHAKE, 16, Intensity.MAJOR));
+
+        // ----- Goblinoid: spark-pop scatter — tight fuse coil then asymmetrical burst -----
+        ENTRIES.put(SignatureKey.SPARKFINGER_RIGGED_CHARGE, new SignatureEntry(
+                "message.runic_races.sparkfinger.rigged_charge",
+                ChatFormatting.YELLOW, true,
+                List.of(
+                        new SfxSpec(SoundEvents.FLINTANDSTEEL_USE, 0.9f, 1.3f),
+                        new SfxSpec(SoundEvents.FIREWORK_ROCKET_LAUNCH, 0.7f, 1.25f).delayed(3)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.EMBER_SCALE, 12, 0.3, 0.5, 0.3, 0.06),
+                        new VfxSpec(ModParticles.EMBER_SCALE, 16, 1.8, 0.0, 1.8, 0.12, SignatureEntry.Shape.RING).delayed(3),
+                        new VfxSpec(ModParticles.ROCK_CHIP, 12, 1.5, 0.8, 0.4, 0.14, SignatureEntry.Shape.ARC).delayed(5)
+                ),
+                CueType.HEAT_SHIMMER, 10, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.GLOOMSKULK_SMOKE_SKITTER, new SignatureEntry(
+                "message.runic_races.gloomskulk.smoke_skitter",
+                ChatFormatting.DARK_GREEN, true,
+                List.of(
+                        new SfxSpec(SoundEvents.BUNDLE_DROP_CONTENTS, 0.9f, 1.2f),
+                        new SfxSpec(SoundEvents.ILLUSIONER_MIRROR_MOVE, 0.75f, 1.15f).delayed(3)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.SHADOW_WISP, 12, 0.6, 1.7, 0.6, 0.05, SignatureEntry.Shape.HELIX),
+                        new VfxSpec(ModParticles.SHADOW_WISP, 14, 2.8, 0.0, 2.8, 0.11, SignatureEntry.Shape.RING).delayed(3),
+                        new VfxSpec(RaceColors.GOBLINOID_LIME, 10, 1.5, 1.6, 1.5, 0.05, SignatureEntry.Shape.DOME).delayed(6)
+                ),
+                CueType.VIGNETTE_PULSE, 14, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.MIRECAP_NOXIOUS_FLASK, new SignatureEntry(
+                "message.runic_races.mirecap.noxious_flask",
+                ChatFormatting.GREEN, true,
+                List.of(
+                        new SfxSpec(SoundEvents.SPLASH_POTION_BREAK, 0.9f, 1.15f),
+                        new SfxSpec(SoundEvents.BREWING_STAND_BREW, 0.8f, 1.2f).delayed(3)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.VENOM_DRIP, 10, 0.35, 1.1, 0.35, 0.06),
+                        new VfxSpec(ModParticles.POLLEN_MOTE, 18, 3.2, 2.0, 3.2, 0.04, SignatureEntry.Shape.DOME).delayed(3),
+                        new VfxSpec(ModParticles.VENOM_DRIP, 16, 4.2, 0.0, 4.2, 0.08, SignatureEntry.Shape.RING).delayed(6)
+                ),
+                CueType.VIGNETTE_PULSE, 14, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.GOLDTOOTH_PLUNDERERS_GAMBIT, new SignatureEntry(
+                "message.runic_races.goldtooth.plunderers_gambit",
+                ChatFormatting.GOLD, true,
+                List.of(
+                        new SfxSpec(SoundEvents.AMETHYST_BLOCK_CHIME, 1.0f, 1.35f),
+                        new SfxSpec(SoundEvents.CHAIN_STEP, 0.7f, 1.4f),
+                        new SfxSpec(SoundEvents.ARMOR_EQUIP_GOLD, 0.9f, 1.25f).delayed(3)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.ARCANE_GLINT, 10, 0.3, 1.2, 0.3, 0.08),
+                        new VfxSpec(ModParticles.ARCANE_GLINT, 14, 2.6, 0.0, 2.6, 0.14, SignatureEntry.Shape.SPOKES).delayed(3),
+                        new VfxSpec(RaceColors.VOLT_GOLD, 10, 2.0, 0.0, 2.0, 0.12, SignatureEntry.Shape.RING).delayed(5)
+                ),
+                CueType.WIND_STREAK, 10, Intensity.MAJOR));
+
+        ENTRIES.put(SignatureKey.HOBGOBLIN_COHORT_COMMAND, new SignatureEntry(
+                "message.runic_races.hobgoblin.cohort_command",
+                ChatFormatting.RED, true,
+                List.of(
+                        new SfxSpec(SoundEvents.ARMOR_EQUIP_IRON, 1.0f, 0.95f),
+                        new SfxSpec(() -> SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(0).value(), 0.7f, 1.1f, 4)
+                ),
+                List.of(
+                        new VfxSpec(ModParticles.RUNE_GLYPH, 14, 1.5, 0.0, 1.5, 0.02, SignatureEntry.Shape.SIGIL),
+                        new VfxSpec(ModParticles.EMBER_SCALE, 16, 4.5, 0.0, 4.5, 0.11, SignatureEntry.Shape.RING).delayed(4),
+                        new VfxSpec(ModParticles.RUNE_GLYPH, 10, 2.4, 0.0, 2.4, 0.06, SignatureEntry.Shape.SPOKES).delayed(7)
+                ),
+                CueType.VIGNETTE_PULSE, 14, Intensity.MAJOR));
     }
 
     public static SignatureEntry get(SignatureKey key) {

@@ -477,11 +477,13 @@ public class RacialEventHandler {
             }
         }
 
-        // --- Sky One / Wind Wyrm claustrophobia (tight-space) ---
-        // Mirrors the JSON penalty condition exactly (!exposed_to_sky): any roof at any
-        // height counts, so the warning rune lights whenever the debuff is actually live.
+        // --- Sky One / Wind Wyrm / Direfang claustrophobia (tight-space) ---
+        // Sky One / Wind Wyrm mirror !exposed_to_sky; Direfang mirrors deep_underground (Y < 48 without sky).
         if ("sky_one".equals(race) || "wind_wyrm".equals(race)) {
             boolean tight = !player.level().canSeeSky(player.blockPosition());
+            RaceStateTracker.setFlag(player, RaceStateFlags.TIGHT_SPACE, tight);
+        } else if ("direfang".equals(race)) {
+            boolean tight = com.otectus.runic_races.ability.RacialEnvironment.deepUnderground(player);
             RaceStateTracker.setFlag(player, RaceStateFlags.TIGHT_SPACE, tight);
         }
 
@@ -493,26 +495,33 @@ public class RacialEventHandler {
             }
         }
 
-        // --- Volt Drake open-sky exposure (mirrors its grounded penalty) ---
+        // --- Volt Drake / Gloomskulk open-sky exposure ---
         if ("volt_drake".equals(race)) {
             boolean openSky = player.level().canSeeSky(player.blockPosition());
             RaceStateTracker.setFlag(player, RaceStateFlags.OPEN_SKY, openSky);
+        } else if ("gloomskulk".equals(race)) {
+            boolean sunExposed = com.otectus.runic_races.ability.RacialEnvironment.sunlight(player);
+            RaceStateTracker.setFlag(player, RaceStateFlags.OPEN_SKY, sunExposed);
         }
 
         // --- Fire-vulnerable readout (fire-weak races) ---
         boolean fireWeak = "dryad".equals(race) || "arachnid".equals(race) || "nymph".equals(race)
-                || "ice_drake".equals(race) || "frost_one".equals(race) || "sea_serpen".equals(race);
+                || "ice_drake".equals(race) || "frost_one".equals(race) || "sea_serpen".equals(race)
+                || "mirecap".equals(race);
         if (fireWeak) {
             RaceStateTracker.setFlag(player, RaceStateFlags.FIRE_VULNERABLE, player.isOnFire());
         }
 
-        // --- Submerged-weakness readout (mirrors origins:submerged_in weakness conditions) ---
-        // iron_one/sky_one sink like stones and drown fast; feline/volt_drake take amplified damage.
+        // --- Submerged / wet weakness readout ---
+        // iron_one/sky_one sink like stones and drown fast; feline/volt_drake take amplified damage; ashmaw quenches in water or rain.
         if ("feline".equals(race) || "volt_drake".equals(race)
                 || "iron_one".equals(race) || "sky_one".equals(race)) {
             boolean submerged = player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
             // Onset cues fire from the flag edge: feline yowl, volt_drake short-circuit.
             RaceStateTracker.setFlag(player, RaceStateFlags.SUBMERGED_WEAK, submerged);
+        } else if ("ashmaw".equals(race)) {
+            boolean wet = com.otectus.runic_races.ability.RacialEnvironment.wet(player);
+            RaceStateTracker.setFlag(player, RaceStateFlags.SUBMERGED_WEAK, wet);
         }
 
         // --- Sea Serpen Landbound Coils (eyes above water) ---
@@ -521,12 +530,12 @@ public class RacialEventHandler {
             RaceStateTracker.setFlag(player, RaceStateFlags.DRY_SLUGGISH, dry);
         }
 
-        // --- Canine ravenous hunger readout ---
-        if ("canine".equals(race)) {
+        // --- Canine / Direfang ravenous hunger readout ---
+        if ("canine".equals(race) || "direfang".equals(race)) {
             boolean starving = player.getFoodData().getFoodLevel() < 6;
             RaceStateTracker.setFlag(player, RaceStateFlags.RAVENOUS, starving);
             // Stomach growl about every 30 seconds while running on empty.
-            if (starving && now % 600 < 10 && player.level() instanceof ServerLevel level) {
+            if ("canine".equals(race) && starving && now % 600 < 10 && player.level() instanceof ServerLevel level) {
                 level.playSound(null, player.getX(), player.getY(), player.getZ(),
                         net.minecraft.sounds.SoundEvents.WOLF_GROWL,
                         net.minecraft.sounds.SoundSource.PLAYERS, 0.25f, 0.6f);

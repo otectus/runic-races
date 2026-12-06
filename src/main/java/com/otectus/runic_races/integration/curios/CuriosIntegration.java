@@ -42,9 +42,18 @@ public class CuriosIntegration implements ModIntegration {
                 var wanted = desired.get(grant.uuid());
                 if (wanted != null && old != null && old.getAmount() == wanted.amount()
                         && old.getOperation() == AttributeModifier.Operation.ADDITION) continue;
-                if (old != null) { inventory.removeSlotModifier(grant.slotId(), grant.uuid()); changed = true; }
+                // Only the Multimap forms exist in every Curios API we meet: Curios 5.x implements its
+                // single-slot UUID overloads by delegating here, while the Accessories compat layer
+                // ("curios 7.4.0+1.20.1") replaced those overloads with ResourceLocation ones, so a
+                // call to the UUID form is a NoSuchMethodError there.
+                if (old != null) {
+                    inventory.removeSlotModifiers(com.google.common.collect.ImmutableMultimap.of(grant.slotId(),
+                            new AttributeModifier(grant.uuid(), "", 0, AttributeModifier.Operation.ADDITION)));
+                    changed = true;
+                }
                 if (wanted != null) {
-                    inventory.addTransientSlotModifier(wanted.slotId(), wanted.uuid(), "Runic Races " + wanted.slotId(), wanted.amount(), AttributeModifier.Operation.ADDITION);
+                    inventory.addTransientSlotModifiers(com.google.common.collect.ImmutableMultimap.of(wanted.slotId(),
+                            new AttributeModifier(wanted.uuid(), "Runic Races " + wanted.slotId(), wanted.amount(), AttributeModifier.Operation.ADDITION)));
                     changed = true;
                 }
                 if (old != null || wanted != null) updated.add(stacks);

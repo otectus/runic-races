@@ -27,6 +27,8 @@ public final class RacialEnvironment {
     public static boolean lowLight(LivingEntity e) { return e.level().getMaxLocalRawBrightness(BlockPos.containing(e.getEyePosition())) <= 7; }
     public static boolean water(LivingEntity e) { return e.isInWater() || e.isEyeInFluid(FluidTags.WATER); }
     public static boolean rain(LivingEntity e) { return e.level().isRainingAt(e.blockPosition()); }
+    public static boolean wet(LivingEntity e) { return water(e) || rain(e); }
+    public static boolean deepUnderground(LivingEntity e) { return !e.level().canSeeSky(e.blockPosition()) && e.getY() < 48.0; }
     public static boolean cold(LivingEntity e) {
         if (!e.level().getBiome(e.blockPosition()).is(RacialTags.COLD)) return false;
         if (e.isOnFire() || e.hasEffect(MobEffects.FIRE_RESISTANCE)) return false;

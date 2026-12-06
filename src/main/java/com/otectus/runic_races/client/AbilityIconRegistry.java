@@ -111,6 +111,20 @@ public class AbilityIconRegistry {
         register("scaleheir", icon("scaleheir/dominion_roar_cooldown_timer", Items.AMETHYST_SHARD, "Dominion Roar", Activation.PRIMARY));
         register("wyvernkin", icon("wyvernkin/venom_swoop_cooldown_timer", Items.AMETHYST_SHARD, "Venom Swoop", Activation.PRIMARY));
 
+        // Orcish
+        register("bloodtusk", icon("bloodtusk/savage_cleave_cooldown_timer", Items.IRON_AXE, "Savage Cleave", Activation.PRIMARY));
+        register("ashmaw", icon("ashmaw/cinder_slam_cooldown_timer", Items.MAGMA_CREAM, "Cinder Slam", Activation.PRIMARY));
+        register("grimseer", icon("grimseer/ancestral_drums_cooldown_timer", Items.BONE, "Ancestral Drums", Activation.PRIMARY));
+        register("direfang", icon("direfang/harriers_lunge_cooldown_timer", Items.RABBIT_FOOT, "Harrier's Lunge", Activation.PRIMARY));
+        register("craghide", icon("craghide/warlords_bastion_cooldown_timer", Items.SHIELD, "Warlord's Bastion", Activation.PRIMARY));
+
+        // Goblinoid
+        register("sparkfinger", icon("sparkfinger/rigged_charge_cooldown_timer", Items.TNT, "Rigged Charge", Activation.PRIMARY));
+        register("gloomskulk", icon("gloomskulk/smoke_skitter_cooldown_timer", Items.GUNPOWDER, "Smoke Skitter", Activation.PRIMARY));
+        register("mirecap", icon("mirecap/noxious_flask_cooldown_timer", Items.SPLASH_POTION, "Noxious Flask", Activation.PRIMARY));
+        register("goldtooth", icon("goldtooth/plunderers_gambit_cooldown_timer", Items.GOLD_INGOT, "Plunderer's Gambit", Activation.PRIMARY));
+        register("hobgoblin", icon("hobgoblin/cohort_command_cooldown_timer", Items.IRON_SWORD, "Cohort Command", Activation.PRIMARY));
+
         int totalAbilities = RACE_ABILITIES.values().stream().mapToInt(List::size).sum();
         RunicRacesMod.LOGGER.info("[RunicRaces] AbilityIconRegistry: {} races, {} abilities. Races: {}",
                 RACE_ABILITIES.size(), totalAbilities, RACE_ABILITIES.keySet());

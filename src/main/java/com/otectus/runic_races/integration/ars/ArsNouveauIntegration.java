@@ -71,6 +71,8 @@ public class ArsNouveauIntegration implements ModIntegration {
                     case "faeborne" -> 1.15;  // +15%
                     case "dwarven"  -> 0.90;  // -10%
                     case "draconic" -> 0.90;  // -10%
+                    case "orcish"   -> 0.92;  // -8%
+                    case "goblinoid"-> 0.95;  // -5%
                     default         -> 1.0;
                 };
             }
@@ -119,6 +121,8 @@ public class ArsNouveauIntegration implements ModIntegration {
                     case "elven"    -> 0.92;  // -8%
                     case "faeborne" -> 0.90;  // -10%
                     case "draconic" -> 1.10;  // +10%
+                    case "orcish"   -> 1.06;  // +6%
+                    case "goblinoid"-> 1.04;  // +4%
                     default         -> 1.0;
                 };
             }

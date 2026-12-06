@@ -61,7 +61,7 @@ public final class ExpansionGameTests {
     }
     @GameTest(templateNamespace = "runic_races", template = "empty", timeoutTicks = 80)
     public static void expansionPowersLoad(GameTestHelper h) {
-        h.assertTrue(RaceRegistry.raceCount() == 54, "Native roster must contain 54 races");
+        h.assertTrue(RaceRegistry.raceCount() == 64, "Native roster must contain 64 races");
         for (AbilityKind kind : AbilityKind.values()) {
             TestPlayer p = player(h, kind.race());
             h.assertTrue(AbilityService.hasAbility(p, kind), "Missing parsed active configuration: " + kind);
@@ -186,9 +186,12 @@ public final class ExpansionGameTests {
     @GameTest(templateNamespace = "runic_races", template = "empty", timeoutTicks = 160)
     public static void everyUngatedLegacyActiveExecutesAndSpendsCooldown(GameTestHelper h) throws Exception {
         boolean magiFallbackTested = false;
+        Set<String> manaGated = Set.of("magi", "grimseer", "mirecap");
+        Set<String> staminaGated = Set.of("bloodtusk", "direfang", "gloomskulk", "hobgoblin");
         for (String race : RaceRegistry.allRaceNames()) {
             if (AbilityKind.forRace(race).isPresent()
-                    || (race.equals("magi") && com.otectus.runic_races.util.ManaHelper.isAvailable())) continue;
+                    || (manaGated.contains(race) && com.otectus.runic_races.util.ManaHelper.isAvailable())
+                    || (staminaGated.contains(race) && com.otectus.runic_races.util.StaminaHelper.isAvailable())) continue;
             TestPlayer p = player(h, race);
             ResourceLocation parent = firstOriginPower(h, race);
             var active = configuredPower(p, new ResourceLocation(parent.getNamespace(), parent.getPath() + "_active_ability"));
@@ -471,6 +474,138 @@ public final class ExpansionGameTests {
             h.assertTrue(!AbilityService.session(next).live(AbilityService.now(next)), "Clone revived a cast: " + race);
             AbilityService.clear(next, true);
         }
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "runic_races", template = "empty", timeoutTicks = 160)
+    public static void orcishAndGoblinoidHeritagesExecuteSafely(GameTestHelper h) {
+        // 1. Hobgoblin Cohort Command: buffs allied players only, marks hostiles.
+        if (!com.otectus.runic_races.util.StaminaHelper.isAvailable()) {
+            TestPlayer hobgoblin = player(h, "hobgoblin");
+            TestPlayer ally = player(h, "primian");
+            TestPlayer neutral = player(h, "valen");
+            h.getLevel().addNewPlayer(hobgoblin);
+            h.getLevel().addNewPlayer(ally);
+            h.getLevel().addNewPlayer(neutral);
+            var scoreboard = h.getLevel().getScoreboard();
+            var existingTeam = scoreboard.getPlayerTeam("rr_cohort_test");
+            if (existingTeam != null) scoreboard.removePlayerTeam(existingTeam);
+            var team = scoreboard.addPlayerTeam("rr_cohort_test");
+            try {
+                scoreboard.addPlayerToTeam(hobgoblin.getScoreboardName(), team);
+                scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+                var hostile = h.spawn(EntityType.ZOMBIE, new BlockPos(4, 2, 2));
+                var cmdActive = configuredPower(hobgoblin, new ResourceLocation("runic_races", "hobgoblin/cohort_command_active_ability"));
+                h.assertTrue(cmdActive.activate(hobgoblin), "Hobgoblin cohort_command did not activate");
+                h.assertTrue(ally.hasEffect(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST)
+                        && ally.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED), "Allied player was not buffed by Cohort Command");
+                h.assertTrue(!neutral.hasEffect(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST), "Unallied player was buffed by Cohort Command");
+                h.assertTrue(hostile.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING), "Hostile was not marked by Cohort Command");
+            } finally {
+                if (scoreboard.getPlayerTeam("rr_cohort_test") != null) scoreboard.removePlayerTeam(team);
+                for (TestPlayer p : List.of(hobgoblin, ally, neutral)) {
+                    com.otectus.runic_races.presentation.PresentationScheduler.cancel(p.getUUID());
+                    com.otectus.runic_races.common.state.RaceStateTracker.clear(p);
+                    AbilityService.clear(p, true);
+                    if (!p.isRemoved()) h.getLevel().removePlayerImmediately(p, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+                }
+            }
+        }
+
+        // 2. Bloodtusk Savage Cleave: hurts hostiles, spares villagers and tamed wolves.
+        if (!com.otectus.runic_races.util.StaminaHelper.isAvailable()) {
+            TestPlayer bloodtusk = player(h, "bloodtusk");
+            var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(3, 2, 2));
+            var villager = h.spawn(EntityType.VILLAGER, new BlockPos(3, 2, 3));
+            Wolf pet = h.spawn(EntityType.WOLF, new BlockPos(2, 2, 3));
+            pet.tame(bloodtusk);
+            float zBefore = zombie.getHealth();
+            float vBefore = villager.getHealth();
+            float pBefore = pet.getHealth();
+            var cleave = configuredPower(bloodtusk, new ResourceLocation("runic_races", "bloodtusk/savage_cleave_active_ability"));
+            h.assertTrue(cleave.activate(bloodtusk), "Bloodtusk savage_cleave did not activate");
+            h.assertTrue(zombie.getHealth() < zBefore, "Savage Cleave did not damage hostile zombie");
+            h.assertTrue(villager.getHealth() == vBefore && pet.getHealth() == pBefore, "Savage Cleave harmed protected ally/villager");
+            AbilityService.clear(bloodtusk, true);
+        }
+
+        // 3. Sparkfinger Rigged Charge: blast trap hits hostiles and ignores villagers.
+        TestPlayer sparkfinger = player(h, "sparkfinger");
+        var trapActive = configuredPower(sparkfinger, new ResourceLocation("runic_races", "sparkfinger/rigged_charge_active_ability"));
+        h.assertTrue(trapActive.activate(sparkfinger), "Sparkfinger rigged_charge did not activate");
+        BlockPos trapPos = sparkfinger.blockPosition();
+        var be = h.getLevel().getBlockEntity(trapPos);
+        h.assertTrue(be instanceof com.otectus.runic_races.block.TrapMarkerBlockEntity trap
+                && com.otectus.runic_races.block.TrapMarkerBlockEntity.KIND_BLAST.equals(trap.getKind()),
+                "Rigged Charge did not place a blast trap");
+        var villager = h.spawn(EntityType.VILLAGER, new BlockPos(2, 2, 2));
+        float vBefore = villager.getHealth();
+        h.getLevel().getBlockState(trapPos).entityInside(h.getLevel(), trapPos, villager);
+        h.assertTrue(villager.getHealth() == vBefore && h.getLevel().getBlockEntity(trapPos) != null,
+                "Blast trap triggered on a protected villager");
+        var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(2, 2, 2));
+        float zBefore = zombie.getHealth();
+        h.getLevel().getBlockState(trapPos).entityInside(h.getLevel(), trapPos, zombie);
+        h.assertTrue(zombie.getHealth() < zBefore && zombie.getRemainingFireTicks() > 0
+                && zombie.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN),
+                "Blast trap did not damage, ignite, and slow hostile zombie");
+        AbilityService.clear(sparkfinger, true);
+
+        // 4. Mirecap venomous melee & RacialTraits (projectile_extra, fire_extra, fall_reduction).
+        TestPlayer mirecap = player(h, "mirecap");
+        var target = h.spawn(EntityType.CREEPER, new BlockPos(4, 2, 2));
+        com.otectus.runic_races.event.RacialEventHandler.onAcceptedMeleeDamage(mirecap, target, mirecap.damageSources().playerAttack(mirecap), 4.0f);
+        h.assertTrue(target.hasEffect(net.minecraft.world.effect.MobEffects.POISON), "Mirecap venomous melee did not apply Poison");
+        var fireHurt = new LivingHurtEvent(mirecap, mirecap.damageSources().inFire(), 10.0f);
+        MinecraftForge.EVENT_BUS.post(fireHurt);
+        h.assertTrue(Math.abs(fireHurt.getAmount() - 13.5f) < 0.01f, "Mirecap Spore-Tinder fire_extra failed: " + fireHurt.getAmount());
+        AbilityService.clear(mirecap, true);
+
+        TestPlayer bloodtuskTraits = player(h, "bloodtusk");
+        var arrowHurt = new LivingHurtEvent(bloodtuskTraits,
+                bloodtuskTraits.damageSources().arrow(new net.minecraft.world.entity.projectile.Arrow(h.getLevel(), bloodtuskTraits), bloodtuskTraits), 10.0f);
+        MinecraftForge.EVENT_BUS.post(arrowHurt);
+        h.assertTrue(Math.abs(arrowHurt.getAmount() - 12.0f) < 0.01f, "Bloodtusk projectile_extra failed: " + arrowHurt.getAmount());
+        AbilityService.clear(bloodtuskTraits, true);
+
+        TestPlayer sparkTraits = player(h, "sparkfinger");
+        var fallEvent = new LivingFallEvent(sparkTraits, 10.0f, 1.0f);
+        MinecraftForge.EVENT_BUS.post(fallEvent);
+        h.assertTrue(Math.abs(fallEvent.getDamageMultiplier() - 0.75f) < 0.01f, "Sparkfinger fall_reduction failed: " + fallEvent.getDamageMultiplier());
+        AbilityService.clear(sparkTraits, true);
+
+        h.succeed();
+    }
+
+    /** Health lost by one armor-bypassing hit from a full-health fixture. */
+    private static float loss(TestPlayer p, DamageSource source, float amount) {
+        p.invulnerableTime = 0; p.setHealth(p.getMaxHealth());
+        float before = p.getHealth(); p.hurt(source, amount);
+        return before - p.getHealth();
+    }
+    @GameTest(templateNamespace = "runic_races", template = "empty", timeoutTicks = 80)
+    public static void heritageBlastResistanceStaysScoped(GameTestHelper h) {
+        // An unparseable damage_condition is silently dropped by 1.20.1 optional fields, which
+        // would turn these "fire/blast only" halvings into a flat 50% cut on every hit.
+        // Explosions scale with difficulty, so compare against an unarmored control race that
+        // has no explosion modifier (Grimseer's weakness covers magic/wither only).
+        TestPlayer control = player(h, "grimseer");
+        float controlBlast = loss(control, control.damageSources().explosion(null, null), 4);
+        AbilityService.clear(control, true);
+        TestPlayer spark = player(h, "sparkfinger");
+        float sparkMagic = loss(spark, spark.damageSources().magic(), 4);
+        float sparkBlast = loss(spark, spark.damageSources().explosion(null, null), 4);
+        AbilityService.clear(spark, true);
+        h.assertTrue(Math.abs(sparkMagic - 4) < 0.01f, "Sparkfinger blast resistance reduced magic damage: " + sparkMagic);
+        h.assertTrue(controlBlast > 0 && Math.abs(sparkBlast - controlBlast * 0.5f) < 0.01f,
+                "Sparkfinger did not halve explosion damage: " + sparkBlast + " vs control " + controlBlast);
+
+        TestPlayer ashmaw = player(h, "ashmaw");
+        float ashMagic = loss(ashmaw, ashmaw.damageSources().magic(), 4);
+        float ashFire = loss(ashmaw, ashmaw.damageSources().onFire(), 4);
+        AbilityService.clear(ashmaw, true);
+        h.assertTrue(Math.abs(ashMagic - 4) < 0.01f, "Ashmaw fire/blast resistance reduced magic damage: " + ashMagic);
+        h.assertTrue(Math.abs(ashFire - 2) < 0.01f, "Ashmaw did not halve fire damage: " + ashFire);
         h.succeed();
     }
 }

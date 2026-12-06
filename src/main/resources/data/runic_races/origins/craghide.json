@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:craghide_icon"
+  },
+  "order": 804,
+  "impact": 3,
+  "name": "origin.runic_races.craghide.name",
+  "description": "origin.runic_races.craghide.description",
+  "powers": [
+    "runic_races:craghide/warlords_bastion",
+    "runic_races:craghide/titans_frame",
+    "runic_races:craghide/ponderous_frame"
+  ]
+}

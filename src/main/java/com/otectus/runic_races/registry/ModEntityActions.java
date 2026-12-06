@@ -2,6 +2,7 @@ package com.otectus.runic_races.registry;
 
 import com.otectus.runic_races.RunicRacesMod;
 import com.otectus.runic_races.action.AfflictHostilesAction;
+import com.otectus.runic_races.action.BuffAlliesAction;
 import com.otectus.runic_races.action.ClearEffectsByCategoryAction;
 import com.otectus.runic_races.action.ConeBreathAction;
 import com.otectus.runic_races.action.ConsumeManaAction;
@@ -58,6 +59,9 @@ public class ModEntityActions {
 
     public static final RegistryObject<AfflictHostilesAction> AFFLICT_HOSTILES =
             ENTITY_ACTIONS.register("afflict_hostiles", AfflictHostilesAction::new);
+
+    public static final RegistryObject<BuffAlliesAction> BUFF_ALLIES =
+            ENTITY_ACTIONS.register("buff_allies", BuffAlliesAction::new);
 
     public static final RegistryObject<PlaceTrapAction> PLACE_TRAP =
             ENTITY_ACTIONS.register("place_trap", PlaceTrapAction::new);

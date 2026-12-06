@@ -12,5 +12,8 @@ Source filenames normalized to race IDs:
 - `moss_dwarf.png` → `moss_one.png`
 - `mountain_dwarf.png` → `mountain_one.png`
 
-The other twelve names are unchanged. These originals are kept outside the mod's
-resources so only the resized textures are packaged in the JAR.
+The other twelve names are unchanged. Orcish (`ashmaw`, `bloodtusk`, `craghide`,
+`direfang`, `grimseer`) and Goblinoid (`gloomskulk`, `goldtooth`, `hobgoblin`,
+`mirecap`, `sparkfinger`) icon sources are stored here with their race IDs as well.
+These originals are kept outside the mod's resources so only the resized textures
+are packaged in the JAR.

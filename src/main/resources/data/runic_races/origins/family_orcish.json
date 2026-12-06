@@ -1,0 +1,10 @@
+{
+  "icon": {
+    "item": "runic_races:ashmaw_icon"
+  },
+  "order": 80,
+  "impact": 1,
+  "name": "origin.runic_races.family_orcish.name",
+  "description": "origin.runic_races.family_orcish.description",
+  "powers": []
+}

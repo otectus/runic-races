@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:gloomskulk_icon"
+  },
+  "order": 901,
+  "impact": 3,
+  "name": "origin.runic_races.gloomskulk.name",
+  "description": "origin.runic_races.gloomskulk.description",
+  "powers": [
+    "runic_races:gloomskulk/smoke_skitter",
+    "runic_races:gloomskulk/warren_stalker",
+    "runic_races:gloomskulk/torch_shy"
+  ]
+}

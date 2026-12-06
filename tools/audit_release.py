@@ -8,6 +8,19 @@ import zipfile
 
 from expansion_content import RACES
 
+HERITAGE_ACTIVES = {
+    "bloodtusk": "savage_cleave",
+    "ashmaw": "cinder_slam",
+    "grimseer": "ancestral_drums",
+    "direfang": "harriers_lunge",
+    "craghide": "warlords_bastion",
+    "sparkfinger": "rigged_charge",
+    "gloomskulk": "smoke_skitter",
+    "mirecap": "noxious_flask",
+    "goldtooth": "plunderers_gambit",
+    "hobgoblin": "cohort_command",
+}
+
 
 def main():
     properties = (Path(__file__).resolve().parents[1] / "gradle.properties").read_text()
@@ -21,8 +34,8 @@ def main():
         names = set(jar.namelist())
         origins = sorted(n for n in names if n.startswith("data/runic_races/origins/") and n.endswith(".json"))
         powers = sorted(n for n in names if n.startswith("data/runic_races/powers/") and n.endswith(".json"))
-        assert len(origins) == 61, f"Expected 54 races + 7 selectors, found {len(origins)}"
-        assert len(powers) == 162, f"Expected 162 top-level powers, found {len(powers)}"
+        assert len(origins) == 73, f"Expected 64 races + 9 selectors, found {len(origins)}"
+        assert len(powers) == 192, f"Expected 192 top-level powers, found {len(powers)}"
         for name in names:
             if name.endswith(".json"):
                 json.loads(jar.read(name))
@@ -43,7 +56,7 @@ def main():
         defaults = {n for n in names if n.startswith(prefix) and n.endswith(".png")}
         pixels = {n.removeprefix(pack_root) for n in names
                   if n.startswith(pack_root + prefix) and n.endswith(".png")}
-        assert pixels == defaults and len(defaults) == 60, "Incomplete pixel ability pack"
+        assert pixels == defaults and len(defaults) == 70, "Incomplete pixel ability pack"
         for icon in defaults:
             for root, size in (("", 64), (pack_root, 16)):
                 header = jar.read(root + icon)
@@ -55,6 +68,12 @@ def main():
             assert len(origin["powers"]) == 3, f"Visible bundle contract failed: {rid}"
             for asset in (f"textures/item/{rid}.png", f"models/item/{rid}_icon.json",
                           f"textures/gui/ability/{rid}/{race['powers'][0]}.png"):
+                assert "assets/runic_races/" + asset in names, f"Missing packaged asset: {asset}"
+        for rid, active in HERITAGE_ACTIVES.items():
+            origin = json.loads(jar.read(f"data/runic_races/origins/{rid}.json"))
+            assert len(origin["powers"]) == 3, f"Visible bundle contract failed: {rid}"
+            for asset in (f"textures/item/{rid}.png", f"models/item/{rid}_icon.json",
+                          f"textures/gui/ability/{rid}/{active}.png"):
                 assert "assets/runic_races/" + asset in names, f"Missing packaged asset: {asset}"
         for wing in ("zephyr", "wyvernkin"):
             assert f"assets/runic_races/textures/entity/{wing}_wings.png" in names

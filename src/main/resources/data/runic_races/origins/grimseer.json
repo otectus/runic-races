@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:grimseer_icon"
+  },
+  "order": 802,
+  "impact": 2,
+  "name": "origin.runic_races.grimseer.name",
+  "description": "origin.runic_races.grimseer.description",
+  "powers": [
+    "runic_races:grimseer/ancestral_drums",
+    "runic_races:grimseer/spirit_speakers_calling",
+    "runic_races:grimseer/burden_of_the_ancestors"
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "project_slug": "runic-races",
+  "project_title": "Runic Races",
+  "mod_id": "runic_races",
+  "publish_to_site": true,
+  "versions": ["1.20.1"],
+  "loaders": ["Forge"],
+  "guides": [
+    {
+      "file": "GETTING_STARTED.md",
+      "slug": "runic-races-getting-started",
+      "title": "Runic Races: Getting Started",
+      "nav_title": "Getting Started",
+      "section": "players",
+      "order": 1,
+      "summary": "Installing Runic Races on Forge 1.20.1, required and optional mods, flight and active keybinds, and your first ten minutes in-game."
+    },
+    {
+      "file": "SELECTION_AND_HERITAGE.md",
+      "slug": "runic-races-selection-and-heritage",
+      "title": "Runic Races: Selection and Heritage Orb",
+      "nav_title": "Selection & Heritage Orb",
+      "section": "players",
+      "order": 2,
+      "summary": "How the Heritage and Race selection layers work, the nine families, the Back button, and crafting and using the Heritage Orb."
+    },
+    {
+      "file": "RACES.md",
+      "slug": "runic-races-all-races",
+      "title": "Runic Races: All 64 Races",
+      "nav_title": "All 64 Races",
+      "section": "players",
+      "order": 3,
+      "summary": "Complete reference for all 64 playable races across 9 families: active abilities, cooldowns, passive strengths, weaknesses, and counterplay."
+    },
+    {
+      "file": "WINGS_AND_VFX.md",
+      "slug": "runic-races-wings-and-vfx",
+      "title": "Runic Races: Wings, Flight, HUD & VFX",
+      "nav_title": "Wings, Flight & VFX",
+      "section": "players",
+      "order": 4,
+      "summary": "All 10 winged races, flap and glide profiles, flight controls, the racial cooldown HUD, 12 state runes, breath torrents, and VFX settings."
+    },
+    {
+      "file": "COMMANDS.md",
+      "slug": "runic-races-commands",
+      "title": "Runic Races: Commands",
+      "nav_title": "Commands",
+      "section": "pack-makers",
+      "order": 5,
+      "summary": "Player and operator /runicraces commands for checking race info, attribute debug values, registry validation, player state, and server metrics."
+    },
+    {
+      "file": "CONFIGURATION.md",
+      "slug": "runic-races-configuration",
+      "title": "Runic Races: Configuration",
+      "nav_title": "Configuration",
+      "section": "pack-makers",
+      "order": 6,
+      "summary": "File locations, reload behavior, and every option in runic_races-common.toml, runic_races-server.toml, and runic_races-client.toml."
+    },
+    {
+      "file": "COMPATIBILITY.md",
+      "slug": "runic-races-compatibility",
+      "title": "Runic Races: Compatibility and Mod Integrations",
+      "nav_title": "Compatibility",
+      "section": "pack-makers",
+      "order": 7,
+      "summary": "Optional integrations with Ars Nouveau, Iron's Spellbooks, Curios, Apotheosis, Pehkui, and Feathers, plus full per-race modifier tables."
+    },
+    {
+      "file": "PACK_AUTHORS.md",
+      "slug": "runic-races-pack-authors",
+      "title": "Runic Races: Pack Author Guide",
+      "nav_title": "Pack Authors",
+      "section": "pack-makers",
+      "order": 8,
+      "summary": "Datapack and resource-pack customization, adding races to families, rebalancing powers, custom Apoli factories and actions, and all 12 tags."
+    },
+    {
+      "file": "FAQ.md",
+      "slug": "runic-races-faq",
+      "title": "Runic Races: FAQ and Troubleshooting",
+      "nav_title": "FAQ & Troubleshooting",
+      "section": "players",
+      "order": 9,
+      "summary": "Troubleshooting common issues with Origins layers, Heritage Orbs, Pehkui scaling, flight keybinds, mana/stamina gates, and reporting bugs."
+    }
+  ]
+}

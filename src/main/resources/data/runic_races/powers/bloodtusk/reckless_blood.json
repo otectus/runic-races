@@ -1,0 +1,11 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.bloodtusk.reckless_blood.name",
+  "description": "power.runic_races.bloodtusk.reckless_blood.description",
+  "mechanics": {
+    "type": "runic_races:racial_traits",
+    "values": {
+      "projectile_extra": 0.2
+    }
+  }
+}

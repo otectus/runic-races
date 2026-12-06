@@ -40,7 +40,9 @@ class PowerJsonLintTest {
             "forge:is_hot",
             "forge:is_cold",
             "forge:is_mountain",
-            "forge:is_water"
+            "forge:is_water",
+            "runic_races:steppe_homes",
+            "runic_races:bog_homes"
     );
 
     /** Known origins:area_of_effect violations — keep empty; add entries only with a dated reason. */

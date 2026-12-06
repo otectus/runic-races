@@ -183,8 +183,8 @@ public final class ServerOptimizationGameTests {
             }
             RaceStateTracker.clear(p);
         }
-        h.assertTrue(timers == 60 && decaying == 43,
-                "Expected 60 cooldown timers (43 decaying), found " + timers + " (" + decaying + ")");
+        h.assertTrue(timers == 70 && decaying == 53,
+                "Expected 70 cooldown timers (53 decaying), found " + timers + " (" + decaying + ")");
         h.succeed();
     }
 

@@ -5,11 +5,11 @@ import com.otectus.runic_races.race.RaceDefinition.SlotGrant;
 import java.util.*;
 
 /**
- * Single source of truth for all 54 Runic Races across 7 families.
+ * Single source of truth for all 64 Runic Races across 9 families.
  * Other systems (integrations, commands, HUD) should query this registry
  * rather than maintaining their own hardcoded maps.
  *
- * Families: human, elven, dwarven, bestial, faeborne, undead, draconic.
+ * Families: human, elven, dwarven, bestial, faeborne, undead, draconic, orcish, goblinoid.
  */
 public final class RaceRegistry {
 
@@ -85,6 +85,18 @@ public final class RaceRegistry {
         register(new RaceDefinition("wailer", "undead", "Wailer", 0.95f, 18, 0.0, 1.00f, false, undeadSlots()).withMagicAffinity(1.10, 0.95, 1.05f));
         register(new RaceDefinition("scaleheir", "draconic", "Scaleheir", 1.10f, 24, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.90, 1.10, 1.00f));
         register(new RaceDefinition("wyvernkin", "draconic", "Wyvernkin", 1.08f, 22, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.90, 1.10, 1.00f));
+        // === Orcish === burnt ochre · heavy frontliners, war-rites, clan endurance
+        register(new RaceDefinition("bloodtusk", "orcish", "Bloodtusk", 1.14f, 24, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.90, 1.10, 0.90f));
+        register(new RaceDefinition("ashmaw", "orcish", "Ashmaw", 1.18f, 24, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.90, 1.08, 0.92f));
+        register(new RaceDefinition("grimseer", "orcish", "Grimseer", 1.08f, 20, 0.5, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(1.15, 0.90, 1.12f));
+        register(new RaceDefinition("direfang", "orcish", "Direfang", 1.12f, 26, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.95, 1.05, 0.95f));
+        register(new RaceDefinition("craghide", "orcish", "Craghide", 1.22f, 26, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.85, 1.12, 0.88f));
+        // === Goblinoid === brass-lime · sappers, ambushers, alchemists, cohort tacticians
+        register(new RaceDefinition("sparkfinger", "goblinoid", "Sparkfinger", 0.62f, 18, 0.0, 1.25f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(1.00, 1.00, 1.00f));
+        register(new RaceDefinition("gloomskulk", "goblinoid", "Gloomskulk", 0.58f, 18, 0.0, 1.30f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.95, 1.05, 0.95f));
+        register(new RaceDefinition("mirecap", "goblinoid", "Mirecap", 0.60f, 16, 0.0, 1.25f, true, RaceDefinition.NO_SLOTS).withMagicAffinity(1.12, 0.92, 1.08f));
+        register(new RaceDefinition("goldtooth", "goblinoid", "Goldtooth", 0.64f, 20, 1.0, 1.25f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.95, 1.05, 0.95f));
+        register(new RaceDefinition("hobgoblin", "goblinoid", "Hobgoblin", 0.86f, 22, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.85, 1.15, 0.85f));
     }
 
     private static SlotGrant[] elvenSlots() {

@@ -79,6 +79,8 @@ public final class ClientRacialAmbienceHandler {
     private static double lastFallSpeed = 0.0;
     // Sea Serpen "freshly emerged" sheen.
     private static long lastWetTick = Long.MIN_VALUE;
+    // Ashmaw dry->wet quench puff transition.
+    private static boolean ashmawWasWet = false;
 
     private ClientRacialAmbienceHandler() {}
 
@@ -395,6 +397,89 @@ public final class ClientRacialAmbienceHandler {
                 puff(l, ParticleTypes.FALLING_WATER, p.getX(), p.getY() + 1.3, p.getZ(), scaled(2), 0.4, 0.0);
             }
         });
+
+        // ----- Orcish -----
+        ROUTINES.put("bloodtusk", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if ((p.isSprinting() || p.getHealth() < p.getMaxHealth() * 0.6f) && every("bloodtusk", t, 28)) {
+                puff(l, com.otectus.runic_races.presentation.RaceColors.ORCISH_OCHRE, p.getX(), p.getY() + 1.35, p.getZ(), scaled(1), 0.3, 0.02);
+                puff(l, ModParticles.EMBER_SCALE.get(), p.getX(), p.getY() + 1.35, p.getZ(), scaled(1), 0.25, 0.02);
+            }
+        });
+        ROUTINES.put("ashmaw", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            boolean wet = p.isInWaterOrRain();
+            if (wet && !ashmawWasWet) {
+                puff(l, ParticleTypes.SMOKE, p.getX(), p.getY() + 1.1, p.getZ(), scaled(2), 0.25, 0.03);
+            }
+            ashmawWasWet = wet;
+            if (!wet && every("ashmaw", t, 30)) {
+                Vec3 hand = handPos(p);
+                puff(l, ModParticles.EMBER_SCALE.get(), hand.x, hand.y, hand.z, scaled(2), 0.2, 0.025);
+            }
+        });
+        ROUTINES.put("grimseer", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if ((p.isCrouching() || isMysticItem(p.getMainHandItem()) || isMysticItem(p.getOffhandItem()))
+                    && every("grimseer", t, 32)) {
+                puff(l, ModParticles.SOUL_WISP.get(), p.getX(), p.getY() + 1.1, p.getZ(), scaled(1), 0.35, 0.015);
+                puff(l, ModParticles.RUNE_GLYPH.get(), p.getX(), p.getY() + 1.2, p.getZ(), scaled(1), 0.35, 0.015);
+            }
+        });
+        ROUTINES.put("direfang", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if (p.onGround() && p.isSprinting() && every("direfang", t, 24)) {
+                puff(l, ModParticles.GALE_STREAK.get(), p.getX(), p.getY() + 0.15, p.getZ(), scaled(2), 0.3, 0.01);
+            }
+        });
+        ROUTINES.put("craghide", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            boolean armored = p.getMainHandItem().getItem() instanceof net.minecraft.world.item.ShieldItem
+                    || p.getOffhandItem().getItem() instanceof net.minecraft.world.item.ShieldItem
+                    || p.getArmorValue() >= 10;
+            if (armored && every("craghide", t, 34)) {
+                puff(l, ModParticles.ROCK_CHIP.get(), p.getX(), p.getY() + 0.1, p.getZ(), scaled(2), 0.3, 0.01);
+            }
+        });
+
+        // ----- Goblinoid -----
+        ROUTINES.put("sparkfinger", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if (every("sparkfinger", t, 26)) {
+                Vec3 hand = handPos(p);
+                puff(l, ModParticles.EMBER_SCALE.get(), hand.x, hand.y, hand.z, scaled(1), 0.2, 0.02);
+                puff(l, com.otectus.runic_races.presentation.RaceColors.GOBLINOID_LIME, hand.x, hand.y, hand.z, scaled(1), 0.2, 0.015);
+            }
+        });
+        ROUTINES.put("gloomskulk", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if ((p.isCrouching() || com.otectus.runic_races.ability.RacialEnvironment.lowLight(p))
+                    && every("gloomskulk", t, 26)) {
+                puff(l, ModParticles.SHADOW_WISP.get(), p.getX(), p.getY() + 0.15, p.getZ(), scaled(2), 0.3, 0.01);
+            }
+        });
+        ROUTINES.put("mirecap", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if (every("mirecap", t, 30)) {
+                Vec3 hand = handPos(p);
+                puff(l, ModParticles.VENOM_DRIP.get(), hand.x, hand.y, hand.z, scaled(1), 0.2, -0.01);
+                puff(l, ModParticles.POLLEN_MOTE.get(), hand.x, hand.y, hand.z, scaled(1), 0.2, 0.01);
+            }
+        });
+        ROUTINES.put("goldtooth", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if ((p.isSprinting() || isTreasureItem(p.getMainHandItem()) || isTreasureItem(p.getOffhandItem()))
+                    && every("goldtooth", t, 28)) {
+                puff(l, ModParticles.ARCANE_GLINT.get(), p.getX(), p.getY() + 1.0, p.getZ(), scaled(2), 0.35, 0.015);
+            }
+        });
+        ROUTINES.put("hobgoblin", (p, l, t) -> {
+            if (p.isInvisible()) return;
+            if ((isMartialItem(p.getMainHandItem()) || isMartialItem(p.getOffhandItem()))
+                    && every("hobgoblin", t, 32)) {
+                puff(l, ModParticles.RUNE_GLYPH.get(), p.getX(), p.getY() + 1.0, p.getZ(), scaled(2), 0.25, 0.015);
+            }
+        });
     }
 
     // ============================================================
@@ -439,6 +524,7 @@ public final class ClientRacialAmbienceHandler {
         cachedWounded = java.util.Collections.emptyList();
         lastScentQueryTick = Long.MIN_VALUE;
         lastWetTick = Long.MIN_VALUE;
+        ashmawWasWet = false;
         LAST_FIRED.clear();
         RaceHelper.clearAll();
         com.otectus.runic_races.client.state.ClientRaceState.reset();
@@ -490,6 +576,33 @@ public final class ClientRacialAmbienceHandler {
             if (stack.isEnchanted()) return true;
         }
         return false;
+    }
+
+    private static boolean isMysticItem(net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        if (stack.isEnchanted()) return true;
+        var id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        return id != null && (id.getPath().contains("spell") || id.getPath().contains("totem") || id.getPath().contains("grimoire"));
+    }
+
+    private static boolean isTreasureItem(net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        var id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (id == null) return false;
+        String path = id.getPath();
+        return path.contains("gold") || path.contains("emerald") || path.contains("diamond")
+                || path.contains("amethyst") || path.contains("netherite");
+    }
+
+    private static boolean isMartialItem(net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        var item = stack.getItem();
+        return item instanceof net.minecraft.world.item.SwordItem
+                || item instanceof net.minecraft.world.item.AxeItem
+                || item instanceof net.minecraft.world.item.CrossbowItem
+                || item instanceof net.minecraft.world.item.BowItem
+                || item instanceof net.minecraft.world.item.ShieldItem
+                || item instanceof net.minecraft.world.item.TridentItem;
     }
 
     private static boolean isColdHere(ClientLevel level, BlockPos pos) {

@@ -3,7 +3,7 @@
 ## Quick Reference
 - **Mod ID**: `runic_races`
 - **Package**: `com.otectus.runic_races`
-- **Version**: 1.7.4
+- **Version**: 1.7.5
 - **MC**: 1.20.1 | **Forge**: 47.2.0 | **Java**: 17
 - **Mappings**: Official
 
@@ -36,7 +36,7 @@
 
 ## Conventions
 - Registration: DeferredRegister on MOD bus
-- Origins add-on: **54 races across 7 families** (`human, elven, dwarven, bestial, faeborne, undead, draconic`)
+- Origins add-on: **64 races across 9 families** (`human, elven, dwarven, bestial, faeborne, undead, draconic, orcish, goblinoid`)
 - Each race has exactly **3 powers**: one active (cooldown-gated), one passive positive, one weakness
 - Per-race metadata (`scale`/Pehkui height, `maxFeathers`, `luckBonus`, Curios slots) lives in `race/RaceRegistry.java`; integrations read it via `RaceHelper`/`RaceRegistry` (no per-race code)
 - Two-layer selection: pick a `family_*` origin (layer `family`), then a race (layer `race`, gated by family).
@@ -47,7 +47,7 @@
 - License: All Rights Reserved
 
 ## Race data authoring (`tools/`)
-The 61 origins, 162 power JSONs, 2 origin layers, the 54 icon textures, and `en_us.json`
+The 73 origins, 192 power JSONs, 2 origin layers, the 64 icon textures, and `en_us.json`
 are emitted by static generator scripts (NOT wired into Gradle — the committed JSON is
 hand-written-equivalent and authoritative):
 - `tools/generate_races.py` — origins/powers/layers + `tools/race_lang.json`; its `PRESENT_SIG`
@@ -165,4 +165,4 @@ Pick one VFX path per ability — never both `origins:spawn_particles` AND `exec
 
 The 17 new actives call `SignatureRegistry` from the server ability service. `tools/expansion_content.py` emits their tuning into the three visible power bundles. Runtime code reads those configurations; do not add a second per-race TOML tuning table. Cooldown debt alone is persisted in the owned expansion compound. Fields, anchors, preparations, arrows and wards must retain generation/owner validation and bounded lifetimes.
 
-Run `python tools/generate_races.py --check`, `python tools/build_lang.py --check`, `./gradlew test build`, and `./gradlew runGameTestServer`. The GameTest source set is excluded from the release jar. Runtime validation requirements and remaining hands-on gates are recorded in `docs/VALIDATION_1.7.0.md`.
+Run `python tools/generate_races.py --check`, `python tools/build_lang.py --check`, `./gradlew test build`, and `./gradlew runGameTestServer`. The GameTest source set is excluded from the release jar. Use `/runicraces validate` and `/runicraces diagnostics` to verify datapack and runtime behavior (see [Commands](docs/COMMANDS.md)).

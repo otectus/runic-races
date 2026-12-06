@@ -32,11 +32,13 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class PlaceTrapAction extends EntityAction<PlaceTrapAction.Configuration> {
 
-    public record Configuration(int durationTicks) implements IDynamicFeatureConfiguration {
+    public record Configuration(int durationTicks, String kind) implements IDynamicFeatureConfiguration {
         public static final Codec<Configuration> CODEC = RecordCodecBuilder.create(instance ->
                 instance.group(
                         Codec.INT.optionalFieldOf("duration_ticks", TrapMarkerBlockEntity.DEFAULT_DURATION_TICKS)
-                                .forGetter(Configuration::durationTicks)
+                                .forGetter(Configuration::durationTicks),
+                        Codec.STRING.optionalFieldOf("kind", TrapMarkerBlockEntity.KIND_WEB)
+                                .forGetter(Configuration::kind)
                 ).apply(instance, Configuration::new)
         );
     }
@@ -63,7 +65,7 @@ public class PlaceTrapAction extends EntityAction<PlaceTrapAction.Configuration>
 
         if (level.getBlockEntity(pos) instanceof TrapMarkerBlockEntity be) {
             long expiresAt = level.getGameTime() + Math.max(1, config.durationTicks());
-            be.setOwner(player.getUUID(), expiresAt);
+            be.setOwner(player.getUUID(), expiresAt, config.kind());
         }
     }
 }

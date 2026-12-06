@@ -1,0 +1,23 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.sparkfinger.scrappy_frame.name",
+  "description": "power.runic_races.sparkfinger.scrappy_frame.description",
+  "health": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.max_health",
+      "operation": "addition",
+      "value": -4.0,
+      "name": "Sparkfinger Frame"
+    }
+  },
+  "melee": {
+    "type": "origins:attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.attack_damage",
+      "operation": "multiply_total",
+      "value": -0.1,
+      "name": "Sparkfinger Grip"
+    }
+  }
+}

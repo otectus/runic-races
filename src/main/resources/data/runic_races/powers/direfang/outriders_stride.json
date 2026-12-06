@@ -1,0 +1,22 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.direfang.outriders_stride.name",
+  "description": "power.runic_races.direfang.outriders_stride.description",
+  "mechanics": {
+    "type": "runic_races:racial_traits",
+    "values": {
+      "sprint_speed": 0.12,
+      "sense_range": 6.0,
+      "sense_targets": 2.0
+    }
+  },
+  "steppe_home": {
+    "type": "runic_races:biome_affinity",
+    "name": "power.runic_races.direfang.outriders_stride.name",
+    "description": "power.runic_races.direfang.outriders_stride.description",
+    "home_biome_tag": "runic_races:steppe_homes",
+    "attack_speed_bonus": 0.08,
+    "armor_bonus": 1.0,
+    "check_interval": 40
+  }
+}

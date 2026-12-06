@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:direfang_icon"
+  },
+  "order": 803,
+  "impact": 2,
+  "name": "origin.runic_races.direfang.name",
+  "description": "origin.runic_races.direfang.description",
+  "powers": [
+    "runic_races:direfang/harriers_lunge",
+    "runic_races:direfang/outriders_stride",
+    "runic_races:direfang/caged_steppe_born"
+  ]
+}

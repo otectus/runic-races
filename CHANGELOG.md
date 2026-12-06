@@ -3,6 +3,17 @@
 All notable changes to Runic Races are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.7.5] — 2026-12-06 — Orcish & Goblinoid Heritages, and the Accessories crash fix
+
+- **Fixed a server crash when choosing any race that grants a Curios slot** (every Elven, Dwarven,
+  Faeborne and Undead race) on packs that use **Accessories** with its Curios compatibility layer, which
+  reports itself as `curios 7.4.0+1.20.1`. That layer lacks the slot-modifier methods Runic Races called,
+  so the race change threw `NoSuchMethodError` on the server tick. Slot grants now use the slot-modifier
+  calls that both real Curios and the compatibility layer provide, so the racial slot is granted on either.
+- An optional integration whose installed mod turns out to be API-incompatible is now disabled with one
+  logged error instead of crashing the server; `/runicraces diagnostics` reports it as inactive.
+- Added two complete heritages (**Orcish**: Bloodtusk, Ashmaw, Grimseer, Direfang, Craghide; **Goblinoid**: Sparkfinger, Gloomskulk, Mirecap, Goldtooth, Hobgoblin), expanding Runic Races to **64 races across 9 families** with distinct Pehkui scales, `FamilyAccent` HUD colors, signature presentations, ambient particles, portraits, and 64×64 / 16×16 ability icons (70 in total).
+
 ## [1.7.4] — 2026-12-03 — Ability HUD artwork and key hints
 
 - Redrew all 60 ability icons at 64×64 with ability-specific backgrounds and borders.

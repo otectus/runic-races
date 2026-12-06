@@ -136,7 +136,9 @@ public class RRCommands {
             "bestial", "\u00A7a",
             "faeborne", "\u00A7b",
             "undead", "\u00A75",
-            "draconic", "\u00A7c"
+            "draconic", "\u00A7c",
+            "orcish", "\u00A76",
+            "goblinoid", "\u00A72"
     );
 
     private static int listRaces(CommandContext<CommandSourceStack> context) {

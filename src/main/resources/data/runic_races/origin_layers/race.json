@@ -118,6 +118,34 @@
         "runic_races:scaleheir",
         "runic_races:wyvernkin"
       ]
+    },
+    {
+      "condition": {
+        "type": "origins:origin",
+        "origin": "runic_races:family_orcish",
+        "layer": "runic_races:family"
+      },
+      "origins": [
+        "runic_races:bloodtusk",
+        "runic_races:ashmaw",
+        "runic_races:grimseer",
+        "runic_races:direfang",
+        "runic_races:craghide"
+      ]
+    },
+    {
+      "condition": {
+        "type": "origins:origin",
+        "origin": "runic_races:family_goblinoid",
+        "layer": "runic_races:family"
+      },
+      "origins": [
+        "runic_races:sparkfinger",
+        "runic_races:gloomskulk",
+        "runic_races:mirecap",
+        "runic_races:goldtooth",
+        "runic_races:hobgoblin"
+      ]
     }
   ],
   "name": "layer.runic_races.race.name",

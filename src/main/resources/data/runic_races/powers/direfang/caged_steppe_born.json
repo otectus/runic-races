@@ -1,0 +1,36 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.direfang.caged_steppe_born.name",
+  "description": "power.runic_races.direfang.caged_steppe_born.description",
+  "hunger": {
+    "type": "origins:modify_exhaustion",
+    "modifier": {
+      "operation": "multiply_total_multiplicative",
+      "value": 0.25
+    }
+  },
+  "deep_mining": {
+    "type": "origins:modify_break_speed",
+    "condition": {
+      "type": "runic_races:racial_environment",
+      "predicate": "deep_underground"
+    },
+    "modifier": {
+      "operation": "multiply_total_multiplicative",
+      "value": -0.1
+    }
+  },
+  "deep_slow": {
+    "type": "origins:conditioned_attribute",
+    "modifier": {
+      "attribute": "minecraft:generic.movement_speed",
+      "operation": "multiply_total",
+      "value": -0.08,
+      "name": "Caged Steppe Pace"
+    },
+    "condition": {
+      "type": "runic_races:racial_environment",
+      "predicate": "deep_underground"
+    }
+  }
+}

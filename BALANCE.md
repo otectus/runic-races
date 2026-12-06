@@ -79,8 +79,8 @@ This is a design-side reference. The power JSON under
 - **Ars Nouveau** mana: best Magi/High Elf/Sprite/Faerie (+20%); worst Iron One (−15%), dwarven/draconic (−10%).
 - **Iron's Spellbooks** spell damage: Magi +15%, casters +5–10%; Iron One −10%, Valen −10%.
 - **Apotheosis** luck (in RaceRegistry): best Primian/Faerie (+1.0); worst Wind Wyrm (−2.0); fire/ice/terra drakes, demon, reaper (−1.0); sea serpen/volt drake (−0.5).
-- **Curios** slots: Elven +necklace, Dwarven +belt, Faeborne +ring, Undead +charm.
-- **Pehkui** heights: per-race `scale` in `RaceRegistry`, clustered by family — 0.45 (Sprite) / 0.50 (Faerie) → 1.30 (Terra Drake); dwarves ~0.70, elves ~1.06, drakes 1.10–1.30. Cosmetic + hitbox; jump height is auto-compensated for small races.
+- **Curios** slots: Elven +necklace, Dwarven +belt, Faeborne +ring, Undead +charm (Human, Bestial, Draconic, Orcish, and Goblinoid receive no extra slots).
+- **Pehkui** heights: per-race `scale` in `RaceRegistry`, clustered by family — 0.45 (Sprite) / 0.50 (Faerie) → 1.30 (Terra Drake); goblinoids 0.58–0.86, dwarves ~0.70, elves ~1.06, orcish 1.08–1.22, drakes 1.10–1.30. Cosmetic + hitbox; jump height is auto-compensated for small races.
 
 ## Balance Principles
 1. **Zero-sum within each race**: every benefit is offset by a comparable drawback.
@@ -92,8 +92,26 @@ This is a design-side reference. The power JSON under
    pairing on purpose — the same element expressed as an offense mage vs. an armored tank. Echoes are
    fine across families when the play pattern differs; twins within a niche are not.
 
-## 1.7.0 additions
+## 1.7.0 & 1.7.5 additions
 
-The roster now contains **54 races**, retaining the 37 existing save identities. The [17-race expansion reference](docs/EXPANSION_1.7.0_REFERENCE.md) records every active, passive, weakness, exact cooldown, optional affinity and final comparison note. Shared wards select one strongest applicable prevention per hit after armor and absorption. Nightborn and Moss One cap final healing after ordinary healing modifiers.
+The roster now contains **64 races across 9 families**, retaining the 37 existing save identities and adding the 17 races from 1.7.0 plus 10 Orcish and Goblinoid races in 1.7.5. The [complete race reference](docs/RACES.md) records every race's active, passive, and weakness. Shared wards select one strongest applicable prevention per hit after armor and absorption. Nightborn and Moss One cap final healing after ordinary healing modifiers.
 
-For the original roster, the [1.6.3 source inventory](docs/BASELINE_1.6.3_BALANCE_INVENTORY.md) distinguishes executed data from older shorthand above. Nymph does not provide charm AI, Wraith does not pass through solid blocks, and Runic One provides a self ward with hostile slowing. Unsupported legacy condition wrappers were repaired in 1.7.0 without changing their intended numerical values. Comparative playtesting status is recorded in [the validation record](docs/VALIDATION_1.7.0.md).
+### Orcish — burnt ochre · heavy frontliners, war-rites, clan endurance
+| Race | Active | Passive | Weakness |
+|------|--------|---------|----------|
+| Bloodtusk | Savage Cleave (3 Stamina, 28s CD) | +10% melee, +20% KB resist (+50% <50% HP), +1 food | +20% projectile taken, −10% magic |
+| Ashmaw | Cinder Slam (AoE fire/slow/weak + Fire Res, 30s CD) | +3 armor, +15% mining, −50% fire/blast taken | −8% spd; wet: −15% atk spd, +25% freeze/drown |
+| Grimseer | Ancestral Drums (25 Mana, cleanse/regen/res + reveal/slow, 35s CD) | +1♥, +12% spell dmg, +15% mana, −10% cost | −10% atk spd, +20% magic/wither taken |
+| Direfang | Harrier's Lunge (2 Stamina, 20s CD) | +12% sprint spd, creature sense, steppe +8% atk spd/+1 armor | +25% hunger; deep underground −10% mining/−8% spd |
+| Craghide | Warlord's Bastion (Res II/Abs II + AoE knockback/weak, 38s CD) | +2♥, +2 armor toughness, +40% KB resist | −8% spd/atk spd, −20% swim, −12% spell dmg |
+
+### Goblinoid — brass-lime · sappers, ambushers, alchemists, cohort tacticians
+| Race | Active | Passive | Weakness |
+|------|--------|---------|----------|
+| Sparkfinger | Rigged Charge (blast snare + backstep/Speed II, 22s CD) | −50% explosion taken, +10% spd, −25% fall | −2♥, 1.25× KB taken, −10% melee |
+| Gloomskulk | Smoke Skitter (2 Stamina, AoE blind/slow + invis/Speed II, 24s CD) | +12% atk spd, +12% night spd, sense, +15% low-light melee | −2♥, 1.3× KB taken, +20% sun taken |
+| Mirecap | Noxious Flask (20 Mana, AoE poison/weak + cleanse/regen, 26s CD) | Venomous melee, poison/hunger immune, +8% spell dmg, bog +10% spd | −1.5♥, 1.25× KB taken, +35% fire taken |
+| Goldtooth | Plunderer's Gambit (reveal/slow + Speed III/Haste II, 25s CD) | +1 luck, +12% spd, +15% mining | −2♥, 1.25× KB taken, +15% physical taken |
+| Hobgoblin | Cohort Command (2 Stamina, ally Str/Spd + self Abs + reveal, 30s CD) | +2 armor, +10% atk spd, +8% melee, full poise | −15% spell dmg/mana, +15% cost/magic taken, +15% hunger |
+
+For all 64 races' current executed values, see [All 64 Races](docs/RACES.md) and the [pack-author guide](docs/PACK_AUTHORS.md). Nymph does not provide charm AI, Wraith does not pass through solid blocks, and Runic One provides a self ward with hostile slowing. Unsupported legacy condition wrappers were repaired in 1.7.0 without changing their intended numerical values.

@@ -1,0 +1,10 @@
+{
+  "icon": {
+    "item": "runic_races:sparkfinger_icon"
+  },
+  "order": 90,
+  "impact": 1,
+  "name": "origin.runic_races.family_goblinoid.name",
+  "description": "origin.runic_races.family_goblinoid.description",
+  "powers": []
+}

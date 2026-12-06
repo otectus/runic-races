@@ -64,14 +64,26 @@ def summon(entity, count, dur, radius=2.5):
     return {"type": "runic_races:summon_minion", "entity": entity, "count": count,
             "duration_ticks": dur, "radius": radius}
 
-def place_trap(ticks):
-    return {"type": "runic_races:place_trap", "duration_ticks": ticks}
+def place_trap(ticks, kind=None):
+    o = {"type": "runic_races:place_trap", "duration_ticks": ticks}
+    if kind:
+        o["kind"] = kind
+    return o
 
 def clear_cat(cat):
     return {"type": "runic_races:clear_effects_by_category", "category": cat}
 
 def consume_mana(amount):
     return {"type": "runic_races:consume_mana", "amount": amount}
+
+def consume_stamina(amount):
+    return {"type": "runic_races:consume_stamina", "amount": amount}
+
+def buff_allies(radius, target_effects, include_self=True, players_only=True):
+    return {"type": "runic_races:buff_allies", "radius": radius,
+            "effects": [{"effect": "minecraft:" + e, "duration_ticks": d, "amplifier": a}
+                        for (e, d, a) in target_effects],
+            "include_self": include_self, "players_only": players_only}
 
 def show_banner(key, color, bold=True):
     return {"type": "runic_races:show_banner", "translation_key": key, "args": [], "color": color, "bold": bold}
@@ -88,13 +100,17 @@ def particles(p, count, speed=0.3, sx=0.6, sy=0.8, sz=0.6):
     return {"type": "origins:spawn_particles", "particle": pid, "count": count,
             "speed": speed, "spread": {"x": sx, "y": sy, "z": sz}}
 
-def afflict(radius, target_effects=(), set_fire=None):
+def afflict(radius, target_effects=(), set_fire=None, damage=None, knockback=None):
     # Offensive AoE via the mod's own hostile-filtered action.
     o = {"type": "runic_races:afflict_hostiles", "radius": radius,
          "effects": [{"effect": "minecraft:" + e, "duration_ticks": d, "amplifier": a}
                      for (e, d, a) in target_effects]}
     if set_fire:
         o["set_on_fire_seconds"] = set_fire
+    if damage:
+        o["damage"] = damage
+    if knockback:
+        o["knockback"] = knockback
     return o
 
 def cooldown_subpowers(resource_id, cd, step=10):
@@ -114,7 +130,7 @@ def cooldown_subpowers(resource_id, cd, step=10):
                                              "change": -step}}}
     return timer, decay
 
-def active_power(race, file, cd, actions, name, desc, extra_conditions=None):
+def active_power(race, file, cd, actions, name, desc, extra_conditions=None, resource="mana"):
     rid = "%s:%s/%s_cooldown_timer" % (NS, race, file)
     timer, decay = cooldown_subpowers(rid, cd)
     full = list(actions) + [{"type": "origins:change_resource", "resource": rid, "change": cd}]
@@ -128,14 +144,23 @@ def active_power(race, file, cd, actions, name, desc, extra_conditions=None):
               "condition": condition,
               "entity_action": {"type": "origins:and", "actions": full}}
     if extra_conditions:
+        if resource == "stamina":
+            else_action = {"type": "runic_races:show_banner",
+                           "translation_key": "message.runic_races.ability.no_stamina_ability",
+                           "color": "red", "bold": True}
+        else:
+            else_action = {"type": "runic_races:show_banner",
+                           "translation_key": "message.runic_races.ability.no_mana",
+                           "color": "red", "bold": True,
+                           **({"learning_hint": "message.runic_races.learning.arcane_overflow_mana"}
+                              if race == "magi" else {})}
         active["entity_action"] = {
             "type": "origins:if_else",
             "condition": {"type": "origins:or", "conditions": [
-                {"type": "runic_races:resource_available", "resource": "mana", "inverted": True},
+                {"type": "runic_races:resource_available", "resource": resource, "inverted": True},
                 *extra_conditions]},
             "if_action": active["entity_action"],
-            "else_action": {"type": "runic_races:show_banner", "translation_key": "message.runic_races.ability.no_mana",
-                            "color": "red", "bold": True, "learning_hint": "message.runic_races.learning.arcane_overflow_mana"}}
+            "else_action": else_action}
     LANG["power.%s.%s.%s.name" % (NS, race, file)] = name
     LANG["power.%s.%s.%s.description" % (NS, race, file)] = desc
     # No "subpowers" index key: Apoli's origins:multiple treats EVERY key it does not reserve
@@ -158,8 +183,11 @@ def speed(value, name):    return attr_sub("minecraft:generic.movement_speed", "
 def atk_dmg(value, name):  return attr_sub("minecraft:generic.attack_damage", "multiply_total", value, name)
 def atk_spd(value, name):  return attr_sub("minecraft:generic.attack_speed", "multiply_total", value, name)
 def armor(value, name):    return attr_sub("minecraft:generic.armor", "addition", value, name)
+def armor_toughness(value, name): return attr_sub("minecraft:generic.armor_toughness", "addition", value, name)
+def swim_speed(value, name): return attr_sub("forge:swim_speed", "multiply_total", value, name)
 def kb_resist(value, name):return attr_sub("minecraft:generic.knockback_resistance", "addition", value, name)
 def luck(value, name):     return attr_sub("minecraft:generic.luck", "addition", value, name)
+def racial_traits(values): return {"type": "runic_races:racial_traits", "values": values}
 
 def imm(effect):
     return {"type": "origins:effect_immunity", "effect": "minecraft:" + effect}
@@ -182,12 +210,16 @@ def magic_bonus(value):
 def elytra():
     return {"type": "origins:elytra_flight", "render_elytra": False}
 
-def biome_aff(race, file, home_tag, sb, db, hostile_tag=None, sp=0.0, dp=0.0):
-    # hostile_* keys are only emitted when a genuinely hostile biome tag is given.
+def biome_aff(race, file, home_tag, sb=0.0, db=0.0, hostile_tag=None, sp=0.0, dp=0.0, asb=0.0, ab=0.0):
+    # hostile_* and zero-valued keys are only emitted when non-zero.
     o = {"type": "runic_races:biome_affinity",
          "name": "power.%s.%s.%s.name" % (NS, race, file),
          "description": "power.%s.%s.%s.description" % (NS, race, file),
-         "home_biome_tag": home_tag, "speed_bonus": sb, "damage_bonus": db}
+         "home_biome_tag": home_tag}
+    if sb: o["speed_bonus"] = sb
+    if db: o["damage_bonus"] = db
+    if asb: o["attack_speed_bonus"] = asb
+    if ab: o["armor_bonus"] = ab
     if hostile_tag:
         o["hostile_biome_tag"] = hostile_tag
         if sp: o["speed_penalty"] = sp
@@ -298,6 +330,16 @@ PRESENT_SIG = {
     ("zombie", "undying_hunger"): "ZOMBIE_HUNGER",
     ("skeleton", "conscript_the_dead"): "SKELETON_CONSCRIPT",
     ("reaper", "soul_harvest"): "REAPER_HARVEST",
+    ("bloodtusk", "savage_cleave"): "BLOODTUSK_SAVAGE_CLEAVE",
+    ("ashmaw", "cinder_slam"): "ASHMAW_CINDER_SLAM",
+    ("grimseer", "ancestral_drums"): "GRIMSEER_ANCESTRAL_DRUMS",
+    ("direfang", "harriers_lunge"): "DIREFANG_HARRIERS_LUNGE",
+    ("craghide", "warlords_bastion"): "CRAGHIDE_WARLORDS_BASTION",
+    ("sparkfinger", "rigged_charge"): "SPARKFINGER_RIGGED_CHARGE",
+    ("gloomskulk", "smoke_skitter"): "GLOOMSKULK_SMOKE_SKITTER",
+    ("mirecap", "noxious_flask"): "MIRECAP_NOXIOUS_FLASK",
+    ("goldtooth", "plunderers_gambit"): "GOLDTOOTH_PLUNDERERS_GAMBIT",
+    ("hobgoblin", "cohort_command"): "HOBGOBLIN_COHORT_COMMAND",
 }
 
 def present(race, file, color, text, sounds=(), parts=()):
@@ -325,12 +367,19 @@ DISPLAY = {
     "zombie": "Zombie", "skeleton": "Skeleton", "wraith": "Wraith", "demon": "Demon", "reaper": "Reaper",
     "fire_drake": "Fire Drake", "ice_drake": "Ice Drake", "sea_serpen": "Sea Serpen",
     "terra_drake": "Terra Drake", "volt_drake": "Volt Drake", "wind_wyrm": "Wind Wyrm",
+    "bloodtusk": "Bloodtusk", "ashmaw": "Ashmaw", "grimseer": "Grimseer",
+    "direfang": "Direfang", "craghide": "Craghide",
+    "sparkfinger": "Sparkfinger", "gloomskulk": "Gloomskulk", "mirecap": "Mirecap",
+    "goldtooth": "Goldtooth", "hobgoblin": "Hobgoblin",
 }
 FAMILY_CAP = {"human": "Human", "elven": "Elven", "dwarven": "Dwarven", "bestial": "Bestial",
-              "faeborne": "Faeborne", "undead": "Undead", "draconic": "Draconic"}
+              "faeborne": "Faeborne", "undead": "Undead", "draconic": "Draconic",
+              "orcish": "Orcish", "goblinoid": "Goblinoid"}
 FAMILY_FIRST = {"human": "primian", "elven": "high_elf", "dwarven": "deep_one", "bestial": "arachnid",
-                "faeborne": "changeling", "undead": "zombie", "draconic": "fire_drake"}
-FAMILY_ORDER = {"human": 10, "elven": 20, "dwarven": 30, "bestial": 40, "faeborne": 50, "undead": 60, "draconic": 70}
+                "faeborne": "changeling", "undead": "zombie", "draconic": "fire_drake",
+                "orcish": "ashmaw", "goblinoid": "sparkfinger"}
+FAMILY_ORDER = {"human": 10, "elven": 20, "dwarven": 30, "bestial": 40, "faeborne": 50,
+                "undead": 60, "draconic": 70, "orcish": 80, "goblinoid": 90}
 FAMILY_RACES = {f: [] for f in FAMILY_ORDER}
 
 def wings_specs(race, file, flap_cd=None):
@@ -1192,6 +1241,269 @@ emit("wind_wyrm", "draconic", 705, 3,
 from expansion_content import emit_expansion
 emit_expansion(globals())
 
+# =================================================================== ORCISH
+emit("bloodtusk", "orcish", 800, 2,
+     "Vanguard warriors of the red-bannered badland clans whose fury sharpens at the scent of battle. Bloodtusks cleave into the thick of melee, shrugging off knockback as wounds mount while leaving themselves open to ranged volleys.",
+     ("savage_cleave",
+      active_power("bloodtusk", "savage_cleave", 560,
+                   [consume_stamina(3),
+                    afflict(4.5, damage=6.0, knockback=0.7),
+                    eff("strength", 120, 0),
+                    eff("speed", 120, 0),
+                    {"type": "origins:if_else",
+                     "condition": {"type": "origins:relative_health", "comparison": "<=", "compare_to": 0.5},
+                     "if_action": eff("absorption", 120, 0)}]
+                   + present("bloodtusk", "savage_cleave", "red", "Your savage cleave breaks the line!"),
+                   "Savage Cleave",
+                   "Unleash a sweeping war-roar that batters nearby hostiles for 3 hearts and knocks them back, granting Strength I, Speed I, and (below 50% health) 2 Absorption hearts for 6s. Costs 3 Stamina when Feathers is present. 28-second cooldown.",
+                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 3}],
+                   resource="stamina")),
+     ("battleborn_grit",
+      bundle("bloodtusk", "battleborn_grit", "Battleborn Grit",
+             "Deal +10% melee damage, resist 20% of knockback (+50% more while below half health), and gain +1 hunger from eaten food. Built to stay on your feet in a brawl.",
+             [("melee", atk_dmg(0.10, "Bloodtusk Might")),
+              ("kb", kb_resist(0.20, "Bloodtusk Poise")),
+              ("mechanics", racial_traits({"low_health_knockback": 0.50, "food_bonus": 1.0}))])),
+     ("reckless_blood",
+      bundle("bloodtusk", "reckless_blood", "Reckless Blood",
+             "Take +20% damage from projectiles. Spellcasting suffers -10% spell damage (Iron's Spellbooks) and -10% max mana with +10% spell cost (Ars Nouveau). Charging headfirst into archer lines punishes careless advances.",
+             [("mechanics", racial_traits({"projectile_extra": 0.20}))])))
+
+emit("ashmaw", "orcish", 801, 2,
+     "Clans of the black-iron fissures who temper their hides in furnace soot and volcanic ash. Ashmaws shrug off fire and blasts while smashing stone with ease, though cold water quenches their inner heat.",
+     ("cinder_slam",
+      active_power("ashmaw", "cinder_slam", 600,
+                   [afflict(5.0, [("slowness", 80, 1), ("weakness", 100, 0)], set_fire=5),
+                    eff("fire_resistance", 200, 0)]
+                   + present("ashmaw", "cinder_slam", "gold", "Cinders erupt beneath your fist!"),
+                   "Cinder Slam",
+                   "Slam the ground to erupt a 5-block volcanic shockwave that ignites hostiles (5s), slows (4s) and weakens (5s) them, and grants you Fire Resistance for 10s. 30-second cooldown.")),
+     ("slag_tempered_hide",
+      bundle("ashmaw", "slag_tempered_hide", "Slag-Tempered Hide",
+             "Gain +3 Armor, +15% block break speed, and 50% reduced damage from fire and explosions. Soot-hardened skin turns aside shrapnel and cinders.",
+             [("armor", armor(3.0, "Ashmaw Slag Hide")),
+              ("mining", break_speed(0.15)),
+              ("fire_blast_resist", {"type": "origins:modify_damage_taken",
+                                     "damage_condition": {"type": "origins:or", "conditions": [
+                                         {"type": "origins:fire"},
+                                         {"type": "origins:explosive"}]},
+                                     "modifier": {"operation": "multiply_total_multiplicative", "value": -0.50}})])),
+     ("quenched_iron",
+      bundle("ashmaw", "quenched_iron", "Quenched Iron",
+             "Move 8% slower, and while wet or in rain suffer -15% attack speed and +25% cold and drowning damage. Water smothers your furnace-born vigor.",
+             [("slow", speed(-0.08, "Ashmaw Heavy Gait")),
+              ("wet_atk_slow", cond_attr("minecraft:generic.attack_speed", "multiply_total", -0.15,
+                                         "Quenched Swing", {"type": "runic_races:racial_environment", "predicate": "wet"})),
+              ("wet_vuln", {"type": "origins:modify_damage_taken",
+                            "condition": {"type": "runic_races:racial_environment", "predicate": "wet"},
+                            "damage_condition": {"type": "origins:or", "conditions": [
+                                {"type": "origins:name", "name": "freeze"},
+                                {"type": "origins:name", "name": "drown"}]},
+                            "modifier": {"operation": "multiply_total_multiplicative", "value": 0.25}})])))
+
+emit("grimseer", "orcish", 802, 2,
+     "Bone-painted shamans who bind clan memory into war-drums and spirit totems. Grimseers wield potent ancestral magic and drum curses from their own blood, though channeling the spirit realm leaves them vulnerable to rival sorcery.",
+     ("ancestral_drums",
+      active_power("grimseer", "ancestral_drums", 700,
+                   [consume_mana(25),
+                    clear_cat("harmful"),
+                    eff("regeneration", 100, 1),
+                    eff("resistance", 160, 0),
+                    glow(8.0, 120),
+                    afflict(8.0, [("slowness", 120, 0)])]
+                   + present("grimseer", "ancestral_drums", "aqua", "The ancestral drums answer!"),
+                   "Ancestral Drums",
+                   "Beat the ancestral war-cadence to cleanse harmful effects on yourself, gain Regeneration II for 5s and Resistance I for 8s, and reveal and slow hostiles within 8 blocks (6s). Costs 25 Mana when Iron's Spellbooks is present. 35-second cooldown.",
+                   extra_conditions=[{"type": "runic_races:has_mana", "amount": 25}],
+                   resource="mana")),
+     ("spirit_speakers_calling",
+      bundle("grimseer", "spirit_speakers_calling", "Spirit-Speaker's Calling",
+             "Gain +1 Heart and +12% magic damage, +12% spell damage (Iron's Spellbooks), and +15% max mana with 10% lower spell costs (Ars Nouveau). Ancestral spirits fortify both body and incantation.",
+             [("health", health(2.0, "Grimseer Vitality")),
+              ("magic", magic_bonus(0.12))])),
+     ("burden_of_the_ancestors",
+      bundle("grimseer", "burden_of_the_ancestors", "Burden of the Ancestors",
+             "Attack 10% slower in melee and take +20% damage from magic and wither sources. Walking between worlds leaves your spirit open to arcane backlash.",
+             [("attack_speed", atk_spd(-0.10, "Grimseer Ritual Pace")),
+              ("magic_wither_vuln", dmg_taken_type(["magic", "indirectMagic", "wither"], 0.20))])))
+
+emit("direfang", "orcish", 803, 2,
+     "Sun-bronzed outriders of Lutum's windswept savannas and badlands who run quarry to exhaustion. Direfangs thrive under wide skies and sprint with predatory speed, but burn through rations and chafe in cramped tunnels.",
+     ("harriers_lunge",
+      active_power("direfang", "harriers_lunge", 400,
+                   [consume_stamina(2),
+                    vel(z=0.95, y=0.25),
+                    eff("speed", 100, 1),
+                    eff("strength", 80, 0),
+                    afflict(3.5, [("slowness", 60, 0)])]
+                   + present("direfang", "harriers_lunge", "gold", "You bound after your quarry!"),
+                   "Harrier's Lunge",
+                   "Surge forward in a low predator bound, gaining Speed II for 5s and Strength I for 4s while slowing nearby prey within 3.5 blocks (3s). Costs 2 Stamina when Feathers is present. 20-second cooldown.",
+                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 2}],
+                   resource="stamina")),
+     ("outriders_stride",
+      bundle("direfang", "outriders_stride", "Outrider's Stride",
+             "Gain +12% sprint speed, sense up to two hostile creatures in sight within 6 blocks, and earn +8% attack speed and +1 Armor in savannas, plains, and badlands.",
+             [("mechanics", racial_traits({"sprint_speed": 0.12, "sense_range": 6.0, "sense_targets": 2.0})),
+              ("steppe_home", biome_aff("direfang", "outriders_stride", "runic_races:steppe_homes", asb=0.08, ab=1.0))])),
+     ("caged_steppe_born",
+      bundle("direfang", "caged_steppe_born", "Caged Steppe-Born",
+             "Consume 25% more hunger exhaustion, and suffer -10% mining speed and -8% movement speed deep underground without sky access.",
+             [("hunger", exhaustion(0.25)),
+              ("deep_mining", {"type": "origins:modify_break_speed",
+                               "condition": {"type": "runic_races:racial_environment", "predicate": "deep_underground"},
+                               "modifier": {"operation": "multiply_total_multiplicative", "value": -0.10}}),
+              ("deep_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.08,
+                                      "Caged Steppe Pace", {"type": "runic_races:racial_environment", "predicate": "deep_underground"}))])))
+
+emit("craghide", "orcish", 804, 3,
+     "Towering veterans of Lutum's mountain border wars whose scarred hides turn blades aside. Craghides anchor any shield-line with immense toughness and iron poise, trading foot-speed, buoyancy, and arcane talent.",
+     ("warlords_bastion",
+      active_power("craghide", "warlords_bastion", 760,
+                   [eff("resistance", 120, 1),
+                    eff("absorption", 160, 1),
+                    afflict(6.0, [("weakness", 120, 0)], knockback=0.55)]
+                   + present("craghide", "warlords_bastion", "gold", "Your bastion holds the line!"),
+                   "Warlord's Bastion",
+                   "Plant your feet and loose a war-bellow that grants Resistance II for 6s and Absorption II for 8s while knocking back and weakening hostiles within 6 blocks (6s). 38-second cooldown.")),
+     ("titans_frame",
+      bundle("craghide", "titans_frame", "Titan's Frame",
+             "Gain +2 Hearts, +2 Armor Toughness, and +40% knockback resistance. Few blows can budge a Craghide once planted.",
+             [("health", health(4.0, "Craghide Vitality")),
+              ("toughness", armor_toughness(2.0, "Craghide Toughness")),
+              ("kb", kb_resist(0.40, "Craghide Poise"))])),
+     ("ponderous_frame",
+      bundle("craghide", "ponderous_frame", "Ponderous Frame",
+             "Move and swing 8% slower, swim 20% slower in water, and suffer -12% spell damage (Iron's Spellbooks) and -15% max mana with +12% spell cost (Ars Nouveau).",
+             [("speed", speed(-0.08, "Craghide Bulk")),
+              ("attack_speed", atk_spd(-0.08, "Craghide Heft")),
+              ("swim", swim_speed(-0.20, "Craghide Sinking"))])))
+
+# =================================================================== GOBLINOID
+emit("sparkfinger", "goblinoid", 900, 3,
+     "Soot-smudged sappers who jury-rig blackpowder snares and spring-loaded charges. Sparkfingers turn battlefields into minefields and shrug off their own blasts, though their wiry frames crumple in direct brawls.",
+     ("rigged_charge",
+      active_power("sparkfinger", "rigged_charge", 440,
+                   [place_trap(1200, kind="blast"),
+                    vel(z=-0.55, y=0.25),
+                    eff("speed", 60, 1)]
+                   + present("sparkfinger", "rigged_charge", "yellow", "Blast snare primed!"),
+                   "Rigged Charge",
+                   "Drop a rigged blast-snare at your feet and hop clear, gaining Speed II for 3s. Hostiles triggering the snare suffer blast damage, fire (4s), and Slowness II (4s). 22-second cooldown.")),
+     ("blast_proof_singe",
+      bundle("sparkfinger", "blast_proof_singe", "Blast-Proof Singe",
+             "Take 50% less explosion damage, move +10% faster, and suffer 25% less fall damage. Years of workshop mishaps taught you how to bounce.",
+             [("blast_resist", {"type": "origins:modify_damage_taken",
+                                "damage_condition": {"type": "origins:explosive"},
+                                "modifier": {"operation": "multiply_total_multiplicative", "value": -0.50}}),
+              ("speed", speed(0.10, "Sparkfinger Scurry")),
+              ("mechanics", racial_traits({"fall_reduction": 0.25}))])),
+     ("scrappy_frame",
+      bundle("sparkfinger", "scrappy_frame", "Scrappy Frame",
+             "Have 2 fewer Hearts, take +25% knockback, and deal 10% less melee damage. Gadgets and crossbows beat trading punches with giants.",
+             [("health", health(-4.0, "Sparkfinger Frame")),
+              ("melee", atk_dmg(-0.10, "Sparkfinger Grip"))])))
+
+emit("gloomskulk", "goblinoid", 901, 3,
+     "Pale, bat-eared ambushers of Lutum's lightless mine-shafts and deep warrens. Gloomskulks strike swiftly from shadow and vanish in blinding soot, but wither under harsh noon sunlight.",
+     ("smoke_skitter",
+      active_power("gloomskulk", "smoke_skitter", 480,
+                   [consume_stamina(2),
+                    afflict(4.0, [("blindness", 60, 0), ("slowness", 80, 0)]),
+                    eff("invisibility", 100, 0, False),
+                    eff("speed", 100, 1, False)]
+                   + present("gloomskulk", "smoke_skitter", "dark_green", "You vanish in blinding soot!"),
+                   "Smoke Skitter",
+                   "Burst a soot-pellet that blinds (3s) and slows (4s) hostiles within 4 blocks while granting you Invisibility and Speed II for 5s. Costs 2 Stamina when Feathers is present. 24-second cooldown.",
+                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 2}],
+                   resource="stamina")),
+     ("warren_stalker",
+      bundle("gloomskulk", "warren_stalker", "Warren Stalker",
+             "Gain +12% attack speed, +12% night movement speed, sense up to two hostile creatures in sight within 5 blocks, and +15% melee damage while in low light or darkness.",
+             [("attack_speed", atk_spd(0.12, "Gloomskulk Quickness")),
+              ("mechanics", racial_traits({"night_speed": 0.12, "sense_range": 5.0, "sense_targets": 2.0})),
+              ("low_light_melee", cond_attr("minecraft:generic.attack_damage", "multiply_total", 0.15,
+                                            "Warren Ambush", {"type": "runic_races:racial_environment", "predicate": "low_light"}))])),
+     ("torch_shy",
+      bundle("gloomskulk", "torch_shy", "Torch-Shy",
+             "Have 2 fewer Hearts, take +30% knockback, and suffer +20% damage in direct sunlight. A helmet, roof, night or rain shields your cave-bred eyes.",
+             [("health", health(-4.0, "Gloomskulk Frame")),
+              ("mechanics", racial_traits({"sun_extra": 0.20}))])))
+
+emit("mirecap", "goblinoid", 902, 2,
+     "Swamp-dwelling spore-brewers from Lutum's marshes and lush caverns. Mirecaps coat their blades in bog-venom and shrug off toxins, but fungal oils in their skin flare violently when scorched.",
+     ("noxious_flask",
+      active_power("mirecap", "noxious_flask", 520,
+                   [consume_mana(20),
+                    afflict(5.0, [("poison", 120, 1), ("weakness", 120, 0)]),
+                    clear_cat("harmful"),
+                    eff("regeneration", 120, 0)]
+                   + present("mirecap", "noxious_flask", "green", "Noxious spores burst outward!"),
+                   "Noxious Flask",
+                   "Shatter a spore-vial that poisons (6s) and weakens (6s) hostiles within 5 blocks while cleansing harmful effects and granting Regeneration I for 6s to yourself. Costs 20 Mana when Iron's Spellbooks is present. 26-second cooldown.",
+                   extra_conditions=[{"type": "runic_races:has_mana", "amount": 20}],
+                   resource="mana")),
+     ("bog_brewed_immunity",
+      bundle("mirecap", "bog_brewed_immunity", "Bog-Brewed Immunity",
+             "Melee hits inflict Poison I (3s), you are immune to Poison and Hunger, gain +8% magic and spell damage, and move +10% faster in swamps, jungles, and lush caves.",
+             [("poison_imm", imm("poison")),
+              ("hunger_imm", imm("hunger")),
+              ("magic", magic_bonus(0.08)),
+              ("bog_home", biome_aff("mirecap", "bog_brewed_immunity", "runic_races:bog_homes", sb=0.10))])),
+     ("spore_tinder",
+      bundle("mirecap", "spore_tinder", "Spore-Tinder",
+             "Have 1.5 fewer Hearts, take +25% knockback, and suffer +35% fire and lava damage. Volatile marsh oils ignite at the slightest spark.",
+             [("health", health(-3.0, "Mirecap Frame")),
+              ("mechanics", racial_traits({"fire_extra": 0.35}))])))
+
+emit("goldtooth", "goblinoid", 903, 2,
+     "Quick-fingered treasure-hunters famed across Lutum for cracking vaults and vanishing with the spoils. Goldtooths boast uncanny luck, nimble feet, and fast digging, but fold quickly if cornered in melee.",
+     ("plunderers_gambit",
+      active_power("goldtooth", "plunderers_gambit", 500,
+                   [glow(10.0, 160),
+                    afflict(3.5, [("slowness", 50, 1)]),
+                    eff("speed", 80, 2),
+                    eff("haste", 160, 1)]
+                   + present("goldtooth", "plunderers_gambit", "gold", "Glinting gold blinds the chase!"),
+                   "Plunderer's Gambit",
+                   "Flick a dazzling glint-coin that reveals hostiles within 10 blocks (8s), staggers foes within 3.5 blocks with Slowness II (2.5s), and grants Speed III for 4s and Haste II for 8s. 25-second cooldown.")),
+     ("nose_for_shiny",
+      bundle("goldtooth", "nose_for_shiny", "Nose for Shiny",
+             "Gain +1 Luck, +12% movement speed, and +15% block break speed. If something valuable is buried nearby, you'll unearth it first.",
+             [("luck", luck(1.0, "Goldtooth Fortune")),
+              ("speed", speed(0.12, "Goldtooth Fleetfoot")),
+              ("mining", break_speed(0.15))])),
+     ("greedy_burden",
+      bundle("goldtooth", "greedy_burden", "Greedy Burden",
+             "Have 2 fewer Hearts, take +25% knockback, and take 15% more ordinary physical and projectile damage. Built to grab the loot and bolt—not to hold the line.",
+             [("health", health(-4.0, "Goldtooth Frame")),
+              ("mechanics", racial_traits({"physical_extra": 0.15}))])))
+
+emit("hobgoblin", "goblinoid", 904, 2,
+     "Taller, russet-skinned martial goblinoids who trade chaotic tinkering for lockstep formation drills. Hobgoblins rally allies and strike with disciplined precision, but shun wild magic and burn extra rations on the march.",
+     ("cohort_command",
+      active_power("hobgoblin", "cohort_command", 600,
+                   [consume_stamina(2),
+                    eff("absorption", 160, 0),
+                    buff_allies(8.0, [("strength", 160, 0), ("speed", 160, 0)], include_self=True, players_only=True),
+                    glow(8.0, 120)]
+                   + present("hobgoblin", "cohort_command", "red", "Cohort, hold formation!"),
+                   "Cohort Command",
+                   "Issue a tactical war-order granting yourself and nearby allied players (same team) Strength I and Speed I (8s), granting yourself 2 Absorption hearts for 8s, and marking hostiles within 8 blocks (6s). Costs 2 Stamina when Feathers is present. 30-second cooldown.",
+                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 2}],
+                   resource="stamina")),
+     ("formation_discipline",
+      bundle("hobgoblin", "formation_discipline", "Formation Discipline",
+             "Gain +2 Armor, +10% attack speed, and +8% weapon damage, with full-sized poise (no small-frame knockback penalty). Drilled with blade, shield, and crossbow alike.",
+             [("armor", armor(2.0, "Hobgoblin Plate")),
+              ("attack_speed", atk_spd(0.10, "Hobgoblin Drill")),
+              ("melee", atk_dmg(0.08, "Hobgoblin Precision"))])),
+     ("rigid_doctrine",
+      bundle("hobgoblin", "rigid_doctrine", "Rigid Doctrine",
+             "Suffer -15% spell damage (Iron's Spellbooks), -15% max mana and +15% spell cost (Ars Nouveau), +15% magic damage taken, and +15% hunger exhaustion from relentless marching drills.",
+             [("magic_vuln", dmg_taken_type(["magic", "indirectMagic"], 0.15)),
+              ("hunger", exhaustion(0.15))])))
+
 # =================================================================== FAMILIES + LAYERS
 FAMILY_DESC = {
     "human": "The mortal races of humankind: adaptable, fortunate, and unspecialized, shaping the world to their will.",
@@ -1201,6 +1513,8 @@ FAMILY_DESC = {
     "faeborne": "Small fae of wild magic and illusion: swift, magical, and often winged, but delicate of body.",
     "undead": "Those who refused to rest: tireless and immune to many ills, but undone by sunlight and the holy.",
     "draconic": "Heirs of dragonkind: elemental drakes, grounded scale-bearers and lean gliders, united by draconic presence and demanding blood.",
+    "orcish": "Broad-shouldered, tusked clans forged by Lutum's harsh frontiers. Orcish lineages trade delicate grace for raw momentum, iron endurance, and ancestral war-rites.",
+    "goblinoid": "Sharp-eared, quick-witted opportunists of warren, mire, and workshop. Goblinoids survive a larger world through volatile gadgets, dirty tricks, keen noses, and cohort grit.",
 }
 for fam, order in FAMILY_ORDER.items():
     first = FAMILY_FIRST[fam]

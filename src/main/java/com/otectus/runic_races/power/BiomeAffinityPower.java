@@ -52,7 +52,7 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
     private static final ResourceLocation UNNAMED_SOURCE = new ResourceLocation(RunicRacesMod.MOD_ID, "biome_affinity");
 
     /** One attribute modifier this power may own; {@code home} picks which biome test drives it. */
-    public record Role(boolean home, Attribute attribute, UUID uuid, String name, double value) {}
+    public record Role(boolean home, Attribute attribute, UUID uuid, String name, double value, AttributeModifier.Operation operation) {}
 
     /**
      * Everything the tick needs, derived once from the immutable configuration: parsed
@@ -89,6 +89,8 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
             Optional<String> hostileBiomeTag,
             double speedPenalty,
             double damagePenalty,
+            double attackSpeedBonus,
+            double armorBonus,
             int checkInterval,
             Derived derived
     ) implements IDynamicFeatureConfiguration {
@@ -101,6 +103,8 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
                         Codec.STRING.optionalFieldOf("hostile_biome_tag").forGetter(Configuration::hostileBiomeTag),
                         Codec.DOUBLE.optionalFieldOf("speed_penalty", 0.0).forGetter(Configuration::speedPenalty),
                         Codec.DOUBLE.optionalFieldOf("damage_penalty", 0.0).forGetter(Configuration::damagePenalty),
+                        Codec.DOUBLE.optionalFieldOf("attack_speed_bonus", 0.0).forGetter(Configuration::attackSpeedBonus),
+                        Codec.DOUBLE.optionalFieldOf("armor_bonus", 0.0).forGetter(Configuration::armorBonus),
                         Codec.INT.optionalFieldOf("check_interval", 20).forGetter(Configuration::checkInterval)
                 ).apply(instance, Configuration::new)
         );
@@ -114,9 +118,11 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
 
         public Configuration(Optional<String> homeBiomeTag, double speedBonus, double damageBonus,
                              Optional<String> hostileBiomeTag, double speedPenalty, double damagePenalty,
-                             int checkInterval) {
+                             double attackSpeedBonus, double armorBonus, int checkInterval) {
             this(homeBiomeTag, speedBonus, damageBonus, hostileBiomeTag, speedPenalty, damagePenalty,
-                    checkInterval, derive(homeBiomeTag, speedBonus, damageBonus, hostileBiomeTag, speedPenalty, damagePenalty));
+                    attackSpeedBonus, armorBonus, checkInterval,
+                    derive(homeBiomeTag, speedBonus, damageBonus, hostileBiomeTag, speedPenalty, damagePenalty,
+                            attackSpeedBonus, armorBonus));
         }
 
         private static DataResult<Configuration> validate(Configuration config) {
@@ -125,7 +131,8 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
                     return DataResult.error(() -> "biome_affinity: malformed biome tag '" + tag.get() + "'");
                 }
             }
-            for (double value : new double[]{config.speedBonus, config.damageBonus, config.speedPenalty, config.damagePenalty}) {
+            for (double value : new double[]{config.speedBonus, config.damageBonus, config.speedPenalty,
+                    config.damagePenalty, config.attackSpeedBonus, config.armorBonus}) {
                 if (!Double.isFinite(value)) {
                     return DataResult.error(() -> "biome_affinity: modifier values must be finite");
                 }
@@ -139,6 +146,10 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
          * each other. Identical configs share modifiers — intended idempotency.
          */
         public UUID modifierUuid(String role) {
+            if ("home_attack_speed".equals(role) || "home_armor".equals(role)) {
+                return extendedUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus,
+                        speedPenalty, damagePenalty, attackSpeedBonus, armorBonus);
+            }
             return legacyUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty);
         }
     }
@@ -152,34 +163,52 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static UUID extendedUuid(String role, Optional<String> homeBiomeTag, Optional<String> hostileBiomeTag,
+                                     double speedBonus, double damageBonus, double speedPenalty, double damagePenalty,
+                                     double attackSpeedBonus, double armorBonus) {
+        String key = "runic_races:biome_affinity:" + role
+                + ":" + homeBiomeTag.orElse("") + ":" + hostileBiomeTag.orElse("")
+                + ":" + speedBonus + ":" + damageBonus + ":" + speedPenalty + ":" + damagePenalty
+                + ":" + attackSpeedBonus + ":" + armorBonus;
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+    }
+
     private static Derived derive(Optional<String> homeBiomeTag, double speedBonus, double damageBonus,
-                                  Optional<String> hostileBiomeTag, double speedPenalty, double damagePenalty) {
+                                  Optional<String> hostileBiomeTag, double speedPenalty, double damagePenalty,
+                                  double attackSpeedBonus, double armorBonus) {
         TagKey<Biome> home = tag(homeBiomeTag);
         TagKey<Biome> hostile = tag(hostileBiomeTag);
-        List<Role> roles = new ArrayList<>(4);
+        List<Role> roles = new ArrayList<>(6);
         // A role with no tag or a zero value can never hold a modifier, so the tick skips it.
         if (home != null) {
             addRole(roles, true, Attributes.MOVEMENT_SPEED, "home_speed", "Runic Races Home Speed", speedBonus,
-                    homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty);
+                    AttributeModifier.Operation.MULTIPLY_TOTAL,
+                    legacyUuid("home_speed", homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty));
             addRole(roles, true, Attributes.ATTACK_DAMAGE, "home_damage", "Runic Races Home Damage", damageBonus,
-                    homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty);
+                    AttributeModifier.Operation.MULTIPLY_TOTAL,
+                    legacyUuid("home_damage", homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty));
+            addRole(roles, true, Attributes.ATTACK_SPEED, "home_attack_speed", "Runic Races Home Attack Speed", attackSpeedBonus,
+                    AttributeModifier.Operation.MULTIPLY_TOTAL,
+                    extendedUuid("home_attack_speed", homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty, attackSpeedBonus, armorBonus));
+            addRole(roles, true, Attributes.ARMOR, "home_armor", "Runic Races Home Armor", armorBonus,
+                    AttributeModifier.Operation.ADDITION,
+                    extendedUuid("home_armor", homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty, attackSpeedBonus, armorBonus));
         }
         if (hostile != null) {
             addRole(roles, false, Attributes.MOVEMENT_SPEED, "hostile_speed", "Runic Races Hostile Speed", speedPenalty,
-                    homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty);
+                    AttributeModifier.Operation.MULTIPLY_TOTAL,
+                    legacyUuid("hostile_speed", homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty));
             addRole(roles, false, Attributes.ATTACK_DAMAGE, "hostile_damage", "Runic Races Hostile Damage", damagePenalty,
-                    homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty);
+                    AttributeModifier.Operation.MULTIPLY_TOTAL,
+                    legacyUuid("hostile_damage", homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty));
         }
         return new Derived(home, hostile, List.copyOf(roles));
     }
 
     private static void addRole(List<Role> roles, boolean home, Attribute attribute, String role, String name, double value,
-                                Optional<String> homeBiomeTag, Optional<String> hostileBiomeTag,
-                                double speedBonus, double damageBonus, double speedPenalty, double damagePenalty) {
+                                AttributeModifier.Operation operation, UUID uuid) {
         if (value == 0.0) return;
-        roles.add(new Role(home, attribute,
-                legacyUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty),
-                name, value));
+        roles.add(new Role(home, attribute, uuid, name, value, operation));
     }
 
     @Nullable
@@ -231,6 +260,8 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
             Configuration config = power.getConfiguration();
             removeModifier(player, Attributes.MOVEMENT_SPEED, config.modifierUuid("home_speed"));
             removeModifier(player, Attributes.ATTACK_DAMAGE, config.modifierUuid("home_damage"));
+            removeModifier(player, Attributes.ATTACK_SPEED, config.modifierUuid("home_attack_speed"));
+            removeModifier(player, Attributes.ARMOR, config.modifierUuid("home_armor"));
             removeModifier(player, Attributes.MOVEMENT_SPEED, config.modifierUuid("hostile_speed"));
             removeModifier(player, Attributes.ATTACK_DAMAGE, config.modifierUuid("hostile_damage"));
             if (player instanceof ServerPlayer serverPlayer) {
@@ -252,12 +283,12 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
         if (shouldApply) {
             if (existing == null) {
                 instance.addTransientModifier(new AttributeModifier(role.uuid(), role.name(), role.value(),
-                        AttributeModifier.Operation.MULTIPLY_TOTAL));
+                        role.operation()));
                 RRMetrics.add(RRMetrics.Counter.MODIFIER_WRITES);
-            } else if (existing.getAmount() != role.value()) {
+            } else if (existing.getAmount() != role.value() || existing.getOperation() != role.operation()) {
                 instance.removeModifier(role.uuid());
                 instance.addTransientModifier(new AttributeModifier(role.uuid(), role.name(), role.value(),
-                        AttributeModifier.Operation.MULTIPLY_TOTAL));
+                        role.operation()));
                 RRMetrics.add(RRMetrics.Counter.MODIFIER_WRITES, 2);
             }
         } else if (existing != null) {

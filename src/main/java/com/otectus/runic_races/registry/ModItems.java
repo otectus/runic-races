@@ -82,6 +82,18 @@ public class ModItems {
     public static final RegistryObject<Item> WAILER_ICON = registerIcon("wailer_icon");
     public static final RegistryObject<Item> SCALEHEIR_ICON = registerIcon("scaleheir_icon");
     public static final RegistryObject<Item> WYVERNKIN_ICON = registerIcon("wyvernkin_icon");
+    // Orcish
+    public static final RegistryObject<Item> BLOODTUSK_ICON = registerIcon("bloodtusk_icon");
+    public static final RegistryObject<Item> ASHMAW_ICON = registerIcon("ashmaw_icon");
+    public static final RegistryObject<Item> GRIMSEER_ICON = registerIcon("grimseer_icon");
+    public static final RegistryObject<Item> DIREFANG_ICON = registerIcon("direfang_icon");
+    public static final RegistryObject<Item> CRAGHIDE_ICON = registerIcon("craghide_icon");
+    // Goblinoid
+    public static final RegistryObject<Item> SPARKFINGER_ICON = registerIcon("sparkfinger_icon");
+    public static final RegistryObject<Item> GLOOMSKULK_ICON = registerIcon("gloomskulk_icon");
+    public static final RegistryObject<Item> MIRECAP_ICON = registerIcon("mirecap_icon");
+    public static final RegistryObject<Item> GOLDTOOTH_ICON = registerIcon("goldtooth_icon");
+    public static final RegistryObject<Item> HOBGOBLIN_ICON = registerIcon("hobgoblin_icon");
 
     /**
      * Re-opens heritage and race selection only (1.7.3). The class layer a later mod adds is left alone;

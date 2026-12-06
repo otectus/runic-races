@@ -1,0 +1,14 @@
+{
+  "icon": {
+    "item": "runic_races:bloodtusk_icon"
+  },
+  "order": 800,
+  "impact": 2,
+  "name": "origin.runic_races.bloodtusk.name",
+  "description": "origin.runic_races.bloodtusk.description",
+  "powers": [
+    "runic_races:bloodtusk/savage_cleave",
+    "runic_races:bloodtusk/battleborn_grit",
+    "runic_races:bloodtusk/reckless_blood"
+  ]
+}

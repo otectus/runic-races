@@ -1,0 +1,102 @@
+{
+  "type": "origins:multiple",
+  "name": "power.runic_races.goldtooth.plunderers_gambit.name",
+  "description": "power.runic_races.goldtooth.plunderers_gambit.description",
+  "cooldown_timer": {
+    "type": "origins:resource",
+    "min": 0,
+    "max": 500,
+    "start_value": 0,
+    "hud_render": {
+      "should_render": false,
+      "sprite_location": "origins:textures/gui/community/spade.png",
+      "bar_index": 2
+    },
+    "min_action": null,
+    "max_action": null
+  },
+  "cooldown_decay": {
+    "type": "origins:action_over_time",
+    "interval": 10,
+    "entity_action": {
+      "type": "origins:if_else",
+      "condition": {
+        "type": "origins:resource",
+        "resource": "runic_races:goldtooth/plunderers_gambit_cooldown_timer",
+        "comparison": ">",
+        "compare_to": 0
+      },
+      "if_action": {
+        "type": "runic_races:cooldown_decay",
+        "resource": "runic_races:goldtooth/plunderers_gambit_cooldown_timer",
+        "change": -10
+      }
+    }
+  },
+  "active_ability": {
+    "type": "origins:active_self",
+    "cooldown": 0,
+    "key": {
+      "key": "key.origins.primary_active",
+      "continuous": false
+    },
+    "condition": {
+      "type": "origins:resource",
+      "resource": "runic_races:goldtooth/plunderers_gambit_cooldown_timer",
+      "comparison": "==",
+      "compare_to": 0
+    },
+    "entity_action": {
+      "type": "origins:and",
+      "actions": [
+        {
+          "type": "runic_races:glow_hostiles",
+          "radius": 10.0,
+          "duration_ticks": 160
+        },
+        {
+          "type": "runic_races:afflict_hostiles",
+          "radius": 3.5,
+          "effects": [
+            {
+              "effect": "minecraft:slowness",
+              "duration_ticks": 50,
+              "amplifier": 1
+            }
+          ]
+        },
+        {
+          "type": "origins:apply_effect",
+          "effect": {
+            "effect": "minecraft:speed",
+            "duration": 80,
+            "amplifier": 2,
+            "is_ambient": false,
+            "show_particles": true,
+            "show_icon": true
+          }
+        },
+        {
+          "type": "origins:apply_effect",
+          "effect": {
+            "effect": "minecraft:haste",
+            "duration": 160,
+            "amplifier": 1,
+            "is_ambient": false,
+            "show_particles": true,
+            "show_icon": true
+          }
+        },
+        {
+          "type": "runic_races:signature_presentation",
+          "key": "GOLDTOOTH_PLUNDERERS_GAMBIT"
+        },
+        {
+          "type": "origins:change_resource",
+          "resource": "runic_races:goldtooth/plunderers_gambit_cooldown_timer",
+          "change": 500
+        }
+      ]
+    }
+  }
+}

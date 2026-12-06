@@ -80,6 +80,35 @@ public class TrapMarkerBlock extends BaseEntityBlock {
         Player ownerPlayer = owner == null ? null : level.getPlayerByUUID(owner);
         if (ownerPlayer != null && Hostility.isProtectedAlly(ownerPlayer, victim)) return;
 
+        if (TrapMarkerBlockEntity.KIND_BLAST.equals(trap.getKind())) {
+            boolean threat = ownerPlayer != null
+                    ? Hostility.isThreatTo(ownerPlayer, victim)
+                    : victim instanceof net.minecraft.world.entity.monster.Enemy;
+            if (!threat) return;
+
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 1));
+            victim.setSecondsOnFire(4);
+            victim.hurt(ownerPlayer != null
+                    ? new com.otectus.runic_races.ability.RacialDamageSource(ownerPlayer, false)
+                    : level.damageSources().generic(), 6.0f);
+
+            server.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 0.6f, 1.3f);
+            server.playSound(null, pos, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.BLOCKS, 0.8f, 1.2f);
+            double density = com.otectus.runic_races.config.RRServerConfig.SIGNATURE_PARTICLE_DENSITY.get();
+            int embers = com.otectus.runic_races.presentation.ParticleBudget.scale(16, density, 1);
+            int smoke = com.otectus.runic_races.presentation.ParticleBudget.scale(10, density, 1);
+            if (embers > 0) {
+                server.sendParticles(com.otectus.runic_races.registry.ModParticles.EMBER_SCALE.get(),
+                        victim.getX(), victim.getY() + 0.5, victim.getZ(), embers, 0.45, 0.35, 0.45, 0.06);
+            }
+            if (smoke > 0) {
+                server.sendParticles(net.minecraft.core.particles.ParticleTypes.SMOKE,
+                        victim.getX(), victim.getY() + 0.5, victim.getZ(), smoke, 0.35, 0.35, 0.35, 0.04);
+            }
+            level.removeBlock(pos, false);
+            return;
+        }
+
         // Trigger.
         victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 2));
         victim.hurt(ownerPlayer != null

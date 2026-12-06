@@ -8,7 +8,9 @@
     "runic_races:family_bestial",
     "runic_races:family_faeborne",
     "runic_races:family_undead",
-    "runic_races:family_draconic"
+    "runic_races:family_draconic",
+    "runic_races:family_orcish",
+    "runic_races:family_goblinoid"
   ],
   "name": "layer.runic_races.family.name",
   "missing_origin": {
