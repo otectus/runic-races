@@ -3,6 +3,10 @@
 All notable changes to Runic Races are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.7.6] — 2026-12-20 — Client VFX level-reference cleanup
+
+- **Fixed a client-side `Level` retention leak in `BreathVfxRenderer`:** Added `ClientPlayerNetworkEvent.LoggingOut` and matching `LevelEvent.Unload` handlers that call `resetForLevel(null)` so unloaded client levels and active breath-VFX state are released cleanly between sessions and dimension changes.
+
 ## [1.7.5] — 2026-12-06 — Orcish & Goblinoid Heritages, and the Accessories crash fix
 
 - **Fixed a server crash when choosing any race that grants a Curios slot** (every Elven, Dwarven,

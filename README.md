@@ -142,7 +142,7 @@ Magi's Arcane Overflow is cooldown-only on a standalone install instead of silen
 ## Installation
 
 1. Requires **Origins Forge** (1.10.0.9+) installed in the modpack
-2. Drop `runic_races-1.7.5.jar` into the `mods/` folder (required on **both** client and server)
+2. Drop `runic_races-1.7.6.jar` into the `mods/` folder (required on **both** client and server)
 3. **Remove** the old KubeJS Runic Races datapack if present (`kubejs/data/runic_races/`)
 4. Existing players with preserved race names will keep their selection
 
@@ -221,7 +221,7 @@ confirmed hits, ally wards, healing fields and movement trails. See
 ```bash
 # Place the compile-only dependency jars in Dependencies/ (gitignored), then:
 ./gradlew build
-# Output: build/libs/runic_races-1.7.5.jar
+# Output: build/libs/runic_races-1.7.6.jar
 ```
 
 **Required:** `origins-forge`, `apoli-forge`, `calio-forge`. Apoli and Calio ship *inside*
@@ -231,6 +231,10 @@ the Origins `-all` jar under `META-INF/jarjar/` — extract them:
 **Optional** (only needed to compile their integration classes): `ars_nouveau`, `irons_spellbooks`,
 `curios` (local jars from Modrinth). **Apotheosis**, **Pehkui**, and **Feathers** resolve from
 Maven automatically (CurseMaven / Modrinth) — no local jar needed.
+
+## Version 1.7.6
+
+1.7.6 fixes a client-side `Level` retention leak in `BreathVfxRenderer` by releasing active VFX state and level references on client logout and matching level unload.
 
 ## Version 1.7.5
 

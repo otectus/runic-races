@@ -62,7 +62,7 @@ Wear any freeze-immune armor (such as Leather), carry Fire Resistance, or stand 
 ## Multiplayer & Performance
 
 **"Incompatible FML modded server" or connection rejected on join.**
-Both client and server must install the exact same Runic Races `1.7.5` build (**network protocol `5`**).
+Both client and server must install the exact same Runic Races `1.7.6` build (**network protocol `5`**).
 
 **Where is the server config located?**
 Unlike common/client configs in `config/runic_races/`, Forge stores `runic_races-server.toml` per world under `saves/<world>/serverconfig/runic_races/` (or `<level-name>/serverconfig/runic_races/` on a dedicated server). Put a copy in `defaultconfigs/runic_races/` to apply it to all new worlds.

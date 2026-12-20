@@ -12,11 +12,11 @@ Runic Races must be installed on **both the client and the server** (network pro
 | Minecraft Forge | `47.2.0`+ | Required | Both | Built on Forge 47.2.0 (`Java 17`). |
 | Origins Forge | `1.10`+ | Required | Both | Tested on `1.10.0.9` (includes Apoli `2.9.0.8` and Calio `1.11.0.5`). |
 | Additional Entity Attributes & Caelus | Bundled / Runtime | Required (via Origins) | Both | Runtime libraries required by Origins Forge and elytra-style wing flight. |
-| **Runic Races** | `1.7.5` | Required | Both | Drop `runic_races-1.7.5.jar` into `mods/`. |
+| **Runic Races** | `1.7.6` | Required | Both | Drop `runic_races-1.7.6.jar` into `mods/`. |
 | Pehkui | `3.8.2`+ | Optional | Both | Applies per-race sizes (`0.45`–`1.30`) with automatic jump/fall compensation for small races. |
 | Ars Nouveau | `4.12.7`+ | Optional | Both | Applies per-race max mana and spell cost modifiers. |
 | Iron's Spellbooks | `3.15.5.1`+ | Optional | Both | Applies per-race spell damage modifiers and powers mana costs on caster actives. |
-| Curios API | `5.14.1`+ | Optional | Both | Grants family-specific bonus accessory slots (Necklace, Belt, Ring, or Charm). |
+| Curios API | `5.14.1`+ (or Accessories `curios 7.4.0+1.20.1` compat) | Optional | Both | Grants family-specific bonus accessory slots (Necklace, Belt, Ring, or Charm); **Accessories** with its Curios compatibility layer is supported since `1.7.5`. |
 | Apotheosis | `7.4.8`+ | Optional | Both | Applies per-race Loot Luck attribute bonuses/penalties. |
 | Feather's Mod | `1.1`+ | Optional | Both | Grants racial feather pools (`12`–`28`) and charges stamina on wing flaps and physical actives. |
 
@@ -36,6 +36,8 @@ Runic Races uses Origins' primary ability key alongside two optional flight bind
 When **Flap Wings** is bound to a dedicated key, the Jump fallback turns off so you retain normal Jump control mid-air.
 
 ## First 10 Minutes
+
+![Choose your Heritage category grid showing all nine racial lineages from Human to Draconic](/screenshots/docs/runic-races/heritage-orb-selection-screen.webp "Choose a Heritage family cleanly—from Bestial and Faeborne to Undead and Draconic—via the Heritage Orb.")
 
 1. **Create or join a world.** When you spawn for the first time, the **Choose your heritage** screen opens automatically.
 2. **Pick one of the 9 Heritage families.** Each heritage groups related races sharing a lore theme, a HUD accent color, and often a shared Curios slot or scale range. See [Selection and Heritage Orb](SELECTION_AND_HERITAGE.md) for the full family overview.

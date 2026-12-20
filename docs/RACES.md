@@ -78,6 +78,8 @@ Before diving into individual races, keep these core rules in mind:
 
 **HUD Accent:** Green (`#66C266`) • **Curios Slot:** None • **Identity:** Keen senses, agile movement, venom/ambush specialists, and beast traits.
 
+![High-res Origins GUI preview of the Canine Bestial race showing 3D character render and Impact badge](/screenshots/docs/runic-races/origins-gui-canine-race-preview.webp "Full 3D race rendering with Origins GUI Plus highlighting Canine speed and Bite powers.")
+
 | Race | Impact | Scale | Feathers | KB | Luck | Signature Active | Passive Strength | Weakness |
 |---|---|---|---|---|---|---|---|---|
 | **Arachnid**<br>`runic_races:arachnid` | 2 | `0.90` | `18` | `1.0×` | `0.0` | **Web Snare** (`35s` CD): Places an Improvised Trap (`web`, `60s` lifetime) underfoot, afflicts hostiles within 5 blocks with Slowness IV (`6s`), and grants Slow Falling (`5s`). Stepping on the trap deals `4 HP` + Slowness III (`5s`). | **Weaver's Senses:** Poison immunity, `+10%` attack speed, fall-damage immunity, venomous melee (`Poison I` for `3s`), and periodic vibration sense (`8`-block hostile glow pulse every `5s`). | **Fragile Carapace:** `-3 HP` (`-1.5♥`), `+20%` fire/lava damage taken. |
@@ -110,6 +112,8 @@ Before diving into individual races, keep these core rules in mind:
 ## 6. Undead (8 Races)
 
 **HUD Accent:** Purple (`#9B59D9`) • **Curios Slot:** `+1 Charm` • **Identity:** Undeath immunities, night/life-drain mechanics, and sunlight/holy vulnerabilities.
+
+![Translucent Wraith race standing in a lantern-lit midnight village plaza](/screenshots/docs/runic-races/undead-wraith-nocturnal-form.webp "Nocturnal and spectral lineages gain distinct dark visuals and situational powers.")
 
 | Race | Impact | Scale | Feathers | KB | Luck | Signature Active | Passive Strength | Weakness |
 |---|---|---|---|---|---|---|---|---|

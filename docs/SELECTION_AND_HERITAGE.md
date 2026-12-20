@@ -6,6 +6,8 @@ Runic Races replaces Origins' single flat selection screen with a two-step **Her
 
 Runic Races registers two Origins layers:
 
+![Choose your Race Bestial lineage selector comparing Canine and Feline forms side by side](/screenshots/docs/runic-races/bestial-race-family-selector.webp "Pick individual species perks and trade-offs inside each racial family.")
+
 | Layer ID | Order | Prompt Title | Purpose |
 |---|---|---|---|
 | `runic_races:family` | `0` | *Choose your heritage* | Choose one of the 9 heritage families (`family_human` through `family_goblinoid`). |

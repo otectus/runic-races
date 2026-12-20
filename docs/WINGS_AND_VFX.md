@@ -10,6 +10,8 @@ All ten winged races share an articulated 64×64 wing model (`WingModel`) featur
 
 Winged races split into **5 powered flappers** (which can glide and beat their wings upward mid-air) and **5 glide-only races** (which glide cleanly like an elytra and can fold mid-air, but rely on terrain height or active abilities for lift).
 
+![Avian Faeborne race selector previewing feathered back wings and Wind Updraft powers](/screenshots/docs/runic-races/origins-gui-avian-wing-preview.webp "Inspect custom back wings and flying abilities directly in the character screen.")
+
 | Race | Silhouette | Texture / Visual Style | Wing Scale | Powered Flap | Flap Lift (`+Y`) | Flap Cooldown | Feather Cost |
 |---|---|---|---|---|---|---|---|
 | **Sprite** | Gossamer (emissive translucent) | Jewel tones, branching veins, bright edges (`pixie_wings.png`) | `0.50` | Yes | `+0.30` | `1.5s` (`30t`) | `1` |
@@ -26,6 +28,8 @@ Winged races split into **5 powered flappers** (which can glide and beat their w
 > **Sea Serpen** and **Scaleheir** are wingless Draconic lineages and do not render wings or glide.
 
 ### Flight Controls and Stamina
+
+![Avian character gliding high over woodland plains with outstretched feathered wings](/screenshots/docs/runic-races/avian-race-wing-flight.webp "Toggle authentic race wings and aerial gliding in third-person exploration.")
 
 - **Start Gliding:** Press **Jump** while airborne (same trigger as a vanilla elytra).
 - **Flap Upward:** Press **Flap Wings** (or single-tap **Jump** if **Flap Wings** is unbound). Flaps are validated server-side: you must be alive, not riding, out of water, and actively gliding (`isFallFlying`), with a 2-tick server rate limit.
@@ -64,7 +68,7 @@ When passive racial conditions activate, 12×12 framed **State Runes** appear ab
 
 ## Staged VFX, Breath Torrents & Screen Cues
 
-- **Signature Presentations:** Every race's signature active triggers layered custom sounds (`29` sound events) and staged particle geometry (`POINT`, `RING`, `RING_IN`, `RING_ORBIT`, `HELIX`, `DOME`, `LINE`, `SPOKES`, `CONE`, `BURST_UP`), using 18 custom particle types (`rune_glyph`, `soul_wisp`, `fae_sparkle`, `ember_scale`, `frost_mote`, `venom_drip`, `web_strand`, `leaf_petal`, `feather_down`, `shadow_wisp`, `foxfire`, `arcane_glint`, `bone_chip`, `mirror_shard`, `moon_sliver`, `rock_chip`, `pollen_mote`, `gale_streak`).
+- **Signature Presentations:** Every race's signature active triggers layered custom sounds (`30` sound events, including `wailer.cry`) and staged particle geometry (`POINT`, `RING`, `RING_IN`, `RING_ORBIT`, `HELIX`, `DOME`, `LINE`, `SPOKES`, `CONE`, `BURST_UP`), using 18 custom particle types (`rune_glyph`, `soul_wisp`, `fae_sparkle`, `ember_scale`, `frost_mote`, `venom_drip`, `web_strand`, `leaf_petal`, `feather_down`, `shadow_wisp`, `foxfire`, `arcane_glint`, `bone_chip`, `mirror_shard`, `moon_sliver`, `rock_chip`, `pollen_mote`, `gale_streak`).
 - **Draconic Breath Torrents:** All six breath powers broadcast a snapshot to players within 64 blocks. Clients render a 16-tick directional torrent (capped at 12 concurrent streams / 192 particles per tick) clipped cleanly against solid walls.
 - **Screen Cues & FOV Kick:** Signature moments and critical states drive radial vignettes, frost rime, animated heat haze, wind speed streaks, brief camera shake, and subtle FOV kicks (clamped to `±6%`).
 - **Client Ambience & Glide Trails:** Most races emit subtle client-only ambience (such as *Deep One* chest chimes, *Canine* wounded-mob scent trails, *Kitsune* night foxfire tails, *Ashmaw* rain steam, or *Gloomskulk* shadow wisps), and winged races leave wingtip trails and landing dust puffs while gliding.
