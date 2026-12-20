@@ -69,7 +69,7 @@ Browse the full [documentation hub](docs/README.md) or start with [Getting Start
 | Race | Active | Passive / Weakness |
 |------|--------|--------------------|
 | **Changeling** | Mirror Shift | many faces / hollow identity |
-| **Dryad** | Verdant Bloom | grove healer / 3× fire |
+| **Dryad** | Verdant Bloom | grove healer / 2× fire |
 | **Sprite** | Phase Shift | gossamer flight / glass cannon |
 | **Nymph** | Siren's Charm | water spirit / bound to water |
 | **Faerie** | Faerie Bargain | pixie glamour / cold iron |
@@ -131,17 +131,18 @@ All integrations are optional and config-toggleable. If a mod is absent, its fea
 | **Ars Nouveau** | Casters: −15% Source cost, +20% max mana. Iron One: +10% cost |
 | **Iron's Spellbooks** | Per-race spell damage modifiers (Magi +15%, Iron One −10%); powers the Magi's 30-mana cast cost |
 | **Curios** | Elven +necklace, Dwarven +belt, Faeborne +ring, Undead +charm |
-| **Apotheosis** | Luck modifiers (Primian/Faerie +1, Wind Wyrm −2) |
+| **Apotheosis** | Luck modifiers (e.g. Faerie +1, Wind Wyrm −2; single-source by default for passive-Luck races) |
 | **Pehkui** | Per-race height/scale, 0.45 (Sprite) → 1.30 (Terra Drake); shrunken races keep a vanilla-height jump and true fall distances (`movement.smallRaceJumpCompensation`) |
 | **Feather's** | Racial max-feather pools; wing flaps cost feathers (1, Wind Wyrm 2 — `flight.flapStaminaCost`) |
 
 Abilities that *cost* an optional mod's resource degrade gracefully when that mod is absent —
-the shipped powers wrap their gates with `runic_races:resource_available`, so (for example) the
-Magi's Arcane Overflow is cooldown-only on a standalone install instead of silently dead.
+the shipped paid primaries wrap their payment transactionally in `runic_races:paid_cast`, so
+(for example) the Magi's Arcane Overflow is cooldown-only on a standalone install instead of
+silently dead, while failing closed if a present provider is API-incompatible.
 
 ## Installation
 
-1. Requires **Origins Forge** (1.10.0.9+) installed in the modpack
+1. Requires **Origins Forge** (`1.20.1-1.10.0.9+`) installed in the modpack
 2. Drop `runic_races-1.7.6.jar` into the `mods/` folder (required on **both** client and server)
 3. **Remove** the old KubeJS Runic Races datapack if present (`kubejs/data/runic_races/`)
 4. Existing players with preserved race names will keep their selection
@@ -154,8 +155,8 @@ The common and client configs are generated in `config/runic_races/`. The server
 `level-name`); a copy under `defaultconfigs/runic_races/runic_races-server.toml` seeds every new world.
 Server config edits are picked up while the world runs.
 
-- `runic_races-server.toml` — Integration toggles, resource gating posture (`failClosedWhenResourceModMissing` defaults to **true** for predictable standalone play; flip to `false` inside a pack that guarantees Iron's Spellbooks / Feather's are present), and `movement.smallRaceJumpCompensation` (default **true**): with Pehkui, the original roster's shrunken races get a launch boost solved so their jump still peaks at vanilla's 1.25 blocks (×1.22 at 0.70 scale, ×1.56 at 0.45), applied while Pehkui's `scaledMotion` is on. `false` leaves Pehkui's native motion-scaled jump — a 0.70-scale dwarf peaks at about 0.88 blocks and cannot jump onto a block — while the racial fall-distance correction stays on either way. Body-only races and races at 1.0 scale or taller are never changed.
-- `runic_races-client.toml` — Racial HUD (anchor, offset, scale, opacity, minimal mode, ability names, ready glow), ambient state effects (passive state particles, screen cues), and state-rune pulse.
+- `runic_races-server.toml` — Integration toggles (including opt-in `apotheosisAdditivePassiveLuck`), resource gating posture (`failClosedWhenResourceModMissing` defaults to **true** for predictable standalone play; flip to `false` inside a pack that guarantees Iron's Spellbooks / Feather's are present), combat PvP control, VFX density, network batching/delta sync, and `movement.smallRaceJumpCompensation` (default **true**): with Pehkui, the original roster's shrunken races get a launch boost solved so their jump still peaks at vanilla's 1.25 blocks (×1.22 at 0.70 scale, ×1.56 at 0.45), applied while Pehkui's `scaledMotion` is on.
+- `runic_races-client.toml` — Unified racial HUD (anchor, offset, optional `safeMargin*` insets, scale, opacity, minimal mode, translated ability names, independent `readyGlow` and `readySound`), ambient state effects (passive state particles, screen cues), wing rendering, accessibility (`simpleCues`, `cameraShake`, `fovEffects`, `heavyEffects`, `screenCueIntensity`), and state-rune pulse.
 - `runic_races-common.toml` — Debug logging; **`disableDefaultOriginLayer`** (see Origins Compatibility below).
 
 ## Origins Compatibility
@@ -169,8 +170,9 @@ full list of hidden origins and the config remedy, so the overlap is never silen
 
 Set `disableDefaultOriginLayer = false` in `runic_races-common.toml`. Other add-ons' origins
 then reappear as the standard Origins screen alongside Family/Race. This is shipped as a built-in
-datapack toggled by the config, so the change is read at **world load** — quit to title and rejoin
-(or restart the server) for it to take effect; `/reload` alone won't pick it up.
+datapack (`runic_races_clean_two_layer`) marked required while the config is `true`, so the change
+is read at **world load** — quit to title and rejoin (or restart the server) for it to take effect;
+on existing worlds you can then also toggle it with `/datapack disable "runic_races_clean_two_layer"`.
 
 ### Add origins into a Runic Races family
 
@@ -205,8 +207,9 @@ confirmed hits, ally wards, healing fields and movement trails. See
 - `/runicraces info [player]` — Show selected race
 - `/runicraces list` — List all 64 races by family
 - `/runicraces debug` — Show current attribute values
-- `/runicraces validate` — (op) Cross-check the race registry against loaded origins/powers — run after editing datapacks
+- `/runicraces validate` — (op) Cross-check all 64 races, power bundles, cooldown timers, and active factories against loaded Origins/Apoli registries — run after editing datapacks
 - `/runicraces state <player>` — (op) Dump a player's effective race state (flags, cooldowns, adaptation stacks)
+- `/runicraces diagnostics [reset]` — (op) Print or reset server performance counters and per-player tracked state sizes
 
 ## Design Philosophy
 
@@ -234,7 +237,13 @@ Maven automatically (CurseMaven / Modrinth) — no local jar needed.
 
 ## Version 1.7.6
 
-1.7.6 fixes a client-side `Level` retention leak in `BreathVfxRenderer` by releasing active VFX state and level references on client logout and matching level unload.
+1.7.6 is a comprehensive hardening, balance, HUD, compatibility, and performance release across all **64 races and 9 families** (network protocol **5**, existing saves compatible):
+
+- **Atomic race transitions & durable cooldowns:** Switching races cleanly cancels old casts, wards, beats, trails, and modifiers while persisting cooldown debt across both A-path (`runic_races:legacy_cooldowns`) and J-path (`runic_races:expansion_cooldowns`) abilities.
+- **Gameplay & combat integrity:** Transactional paid casts (`runic_races:paid_cast`), movement preconditions on velocity actives (`runic_races:safe_velocity`), safe Reaper revival validation, verified trap ownership/expiry and blocked-placement/summon cooldown preservation, committed Valen sprint shoves, unified target/control policy, and consistent environment/damage predicates.
+- **Balance refinements:** Valen *Unbreakable Stand* (`8s`), Sprite *Phase Shift* (`60s` CD), Dryad *Kindling* (`2×` fire), Blood Elf *Blood Frenzy* (Strength I), Gloomskulk *Smoke Skitter* (`30s` CD), Bloodtusk *Savage Cleave* (`5 HP`), and single-source Apotheosis Luck by default for passive-Luck races.
+- **Unified HUD & client lifecycle:** Cooldown slots, status lines, and state runes share one non-overlapping layout with ceiling-second timers, translated names, independent `hud.readyGlow` / `hud.readySound`, optional safe margins, and zero retained client `Player`/`Level` references across world swaps and disconnects.
+- **Validation & performance:** Bounded presentation queues, allocation-free nearest-chest gleam scans, bounded scent IDs, per-owner mining buckets, expanded `/runicraces diagnostics` & `/runicraces validate`, and strict offline validator `tools/validate_races.py`.
 
 ## Version 1.7.5
 

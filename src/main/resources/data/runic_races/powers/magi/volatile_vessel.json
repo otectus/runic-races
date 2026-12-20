@@ -12,27 +12,9 @@
     }
   },
   "phys": {
-    "type": "origins:modify_damage_taken",
-    "damage_condition": {
-      "type": "origins:or",
-      "conditions": [
-        {
-          "type": "origins:name",
-          "name": "player"
-        },
-        {
-          "type": "origins:name",
-          "name": "mob"
-        },
-        {
-          "type": "origins:name",
-          "name": "arrow"
-        }
-      ]
-    },
-    "modifier": {
-      "operation": "multiply_total_multiplicative",
-      "value": 0.2
+    "type": "runic_races:racial_traits",
+    "values": {
+      "physical_extra": 0.2
     }
   }
 }

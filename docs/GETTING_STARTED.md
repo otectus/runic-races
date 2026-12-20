@@ -10,7 +10,7 @@ Runic Races must be installed on **both the client and the server** (network pro
 |---|---|---|---|---|
 | Minecraft | `1.20.1` | Required | Both | Supported target version (`[1.20.1, 1.20.2)`). |
 | Minecraft Forge | `47.2.0`+ | Required | Both | Built on Forge 47.2.0 (`Java 17`). |
-| Origins Forge | `1.10`+ | Required | Both | Tested on `1.10.0.9` (includes Apoli `2.9.0.8` and Calio `1.11.0.5`). |
+| Origins Forge | `1.20.1-1.10.0.9`+ | Required | Both | Tested on `1.20.1-1.10.0.9` (includes Apoli `2.9.0.8` and Calio `1.11.0.5`). |
 | Additional Entity Attributes & Caelus | Bundled / Runtime | Required (via Origins) | Both | Runtime libraries required by Origins Forge and elytra-style wing flight. |
 | **Runic Races** | `1.7.6` | Required | Both | Drop `runic_races-1.7.6.jar` into `mods/`. |
 | Pehkui | `3.8.2`+ | Optional | Both | Applies per-race sizes (`0.45`–`1.30`) with automatic jump/fall compensation for small races. |

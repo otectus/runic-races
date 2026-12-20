@@ -18,6 +18,7 @@ public final class RacialTags {
     public static final TagKey<Block> QUARRY = TagKey.create(Registries.BLOCK, id("quarry_eligible"));
     public static final TagKey<Block> UNDERBRUSH = TagKey.create(Registries.BLOCK, id("grove_underbrush"));
     public static final TagKey<Item> MUSHROOM_FOOD = TagKey.create(Registries.ITEM, id("mushroom_nourishment"));
+    public static final TagKey<Item> COLD_IRON = TagKey.create(Registries.ITEM, id("cold_iron"));
     public static final TagKey<EntityType<?>> CANNOT_BLEED = TagKey.create(Registries.ENTITY_TYPE, id("cannot_bleed"));
     public static final TagKey<EntityType<?>> CONTROL_RESISTANT = TagKey.create(Registries.ENTITY_TYPE, id("racial_control_resistant"));
     public static final TagKey<DamageType> MAGIC = TagKey.create(Registries.DAMAGE_TYPE, id("racial_magic"));

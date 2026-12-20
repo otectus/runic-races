@@ -49,6 +49,7 @@ class CooldownResourceIdTest {
             "sprite/gossamer_wings_flap_cooldown_timer", 30,
             "faerie/pixie_flight_flap_cooldown_timer", 30,
             "avian/skyborne_flap_cooldown_timer", 35,
+            "zephyr/airborne_essence_flap_cooldown_timer", 40,
             "wind_wyrm/skylord_flap_cooldown_timer", 50
     );
 

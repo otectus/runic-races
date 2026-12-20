@@ -16,23 +16,40 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow for asset validation
+        run: python3 -m pip install --no-cache-dir Pillow==11.1.0
+
       - uses: gradle/actions/setup-gradle@v3
 
       - name: Cache dependency jars
         uses: actions/cache@v4
         with:
           path: Dependencies/*.jar
-          key: deps-${{ hashFiles('ci/fetch-deps.sh') }}
+          key: deps-${{ hashFiles('ci/fetch-deps.sh', 'gradle.properties', 'build.gradle') }}
 
-      - name: Fetch compileOnly dependencies
+      - name: Fetch and verify compileOnly dependencies
         run: bash ci/fetch-deps.sh
 
-      - name: Build and test
+      - name: Static validation and generator parity
         run: |
-          python3 tools/generate_races.py --check
-          python3 tools/build_lang.py --check
-          ./gradlew --no-daemon test build runGameTestServer
-          python3 tools/audit_release.py
+          python3 -OB tools/validate_races.py --self-test
+          python3 -OB tools/validate_races.py --strict
+          python3 -B tools/generate_races.py --check
+          python3 -B tools/build_lang.py --check
+          python3 -B tools/generate_icons.py --check
+          python3 -B tools/test_wings.py
+
+      - name: Build, unit tests, and GameTests (required-only + optional profiles)
+        run: |
+          ./gradlew --no-daemon clean test build
+          python3 -OB tools/audit_release.py
+          python3 -OB tools/validate_races.py --strict --jar build/libs/runic_races-*.jar
+          ./gradlew --no-daemon runGameTestServer
+          ./gradlew --no-daemon runGameTestServer -PrrRuntime=pehkui,curios,feathers
 
       - name: Preserve validation results
         if: always()

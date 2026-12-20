@@ -50,12 +50,14 @@ public final class NotificationRegistry {
         register("wind_wyrm", RaceStateFlags.TIGHT_SPACE, "wind_wyrm.tight_space", "white");
         register("direfang",  RaceStateFlags.TIGHT_SPACE, "direfang.tight_space",  "gold");
 
-        // ----- Fire vulnerability (shared FIRE_VULNERABLE bit) -----
+        // ----- Fire vulnerability (shared FIRE_VULNERABLE bit; RR-013 includes Ice Elf & Moss One) -----
         register("dryad",      RaceStateFlags.FIRE_VULNERABLE, "dryad.fire",      "red");
         register("arachnid",   RaceStateFlags.FIRE_VULNERABLE, "arachnid.fire",   "red");
         register("nymph",      RaceStateFlags.FIRE_VULNERABLE, "nymph.fire",      "aqua");
         register("ice_drake",  RaceStateFlags.FIRE_VULNERABLE, "ice_drake.fire",  "aqua");
+        register("ice_elf",    RaceStateFlags.FIRE_VULNERABLE, "ice_elf.fire",    "aqua");
         register("frost_one",  RaceStateFlags.FIRE_VULNERABLE, "frost_one.fire",  "aqua");
+        register("moss_one",   RaceStateFlags.FIRE_VULNERABLE, "moss_one.fire",   "red");
         register("sea_serpen", RaceStateFlags.FIRE_VULNERABLE, "sea_serpen.fire", "blue");
         register("mirecap",    RaceStateFlags.FIRE_VULNERABLE, "mirecap.fire",    "red");
 
@@ -63,13 +65,12 @@ public final class NotificationRegistry {
         register("volt_drake", RaceStateFlags.OPEN_SKY, "volt_drake.open_sky", "yellow");
         register("gloomskulk", RaceStateFlags.OPEN_SKY, "gloomskulk.open_sky", "yellow");
 
-        // ----- Submerged weaknesses (SUBMERGED_WEAK bit) -----
-        // DRY_SLUGGISH (Sea Serpen with eyes above water) stays rune-only: it would
-        // be lit near-constantly, and a banner every time they leave water is pure churn.
+        // ----- Submerged / wet weaknesses (SUBMERGED_WEAK bit; RR-013 removes Iron One & Sky One) -----
         register("feline",     RaceStateFlags.SUBMERGED_WEAK, "feline.submerged",     "aqua");
         register("volt_drake", RaceStateFlags.SUBMERGED_WEAK, "volt_drake.submerged", "yellow");
-        register("iron_one",   RaceStateFlags.SUBMERGED_WEAK, "iron_one.submerged",   "gray");
-        register("sky_one",    RaceStateFlags.SUBMERGED_WEAK, "sky_one.submerged",    "white");
+        register("fire_drake", RaceStateFlags.SUBMERGED_WEAK, "fire_drake.submerged", "red");
+        register("demon",      RaceStateFlags.SUBMERGED_WEAK, "demon.submerged",      "dark_red");
+        register("forge_one",  RaceStateFlags.SUBMERGED_WEAK, "forge_one.submerged",  "gray");
         register("ashmaw",     RaceStateFlags.SUBMERGED_WEAK, "ashmaw.submerged",     "gold");
 
         // ----- Canine / Direfang ravenous hunger (RAVENOUS bit) -----

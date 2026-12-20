@@ -43,9 +43,13 @@ public final class PresentationScheduler {
     private static final BeatQueue<OwnedBeat> QUEUE = new BeatQueue<>();
 
     public static void scheduleSfx(ServerPlayer player, SfxSpec spec) {
-        QUEUE.schedule(player.getUUID(), spec.delayTicks(),
-                owned(player, new PendingBeat(spec, null, null, null)));
-        RRMetrics.add(RRMetrics.Counter.BEATS_SCHEDULED);
+        String key = "sfx:" + spec.sound().get().getLocation();
+        if (QUEUE.schedule(player.getUUID(), spec.delayTicks(),
+                owned(player, new PendingBeat(spec, null, null, null)), key)) {
+            RRMetrics.add(RRMetrics.Counter.BEATS_SCHEDULED);
+        } else {
+            RRMetrics.add(RRMetrics.Counter.BEATS_DROPPED);
+        }
     }
 
     public static void scheduleVfx(ServerPlayer player, VfxSpec spec, @Nullable Vec3 lineTarget) {
@@ -55,9 +59,13 @@ public final class PresentationScheduler {
     public static void scheduleVfx(ServerPlayer player, VfxSpec spec, @Nullable Vec3 lineTarget, boolean snapshot) {
         Pose pose = snapshot ? new Pose(player.position().add(0, 0.3, 0),
                 player.getLookAngle(), player.getEyePosition()) : null;
-        QUEUE.schedule(player.getUUID(), spec.delayTicks(),
-                owned(player, new PendingBeat(null, spec, lineTarget, pose)));
-        RRMetrics.add(RRMetrics.Counter.BEATS_SCHEDULED);
+        String key = "vfx:" + spec.shape().name() + ":" + spec.particle().get();
+        if (QUEUE.schedule(player.getUUID(), spec.delayTicks(),
+                owned(player, new PendingBeat(null, spec, lineTarget, pose)), key)) {
+            RRMetrics.add(RRMetrics.Counter.BEATS_SCHEDULED);
+        } else {
+            RRMetrics.add(RRMetrics.Counter.BEATS_DROPPED);
+        }
     }
 
     public static int queuedBeats() {
@@ -67,6 +75,11 @@ public final class PresentationScheduler {
     /** Drops every pending beat of one player. */
     public static void cancel(UUID owner) {
         QUEUE.cancel(owner);
+    }
+
+    /** Drops every queued beat across all owners (datapack reload / server shutdown, RR-027). */
+    public static void clearAll() {
+        QUEUE.clear();
     }
 
     private static OwnedBeat owned(ServerPlayer player, PendingBeat beat) {

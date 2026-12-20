@@ -1,6 +1,7 @@
 package com.otectus.runic_races.flight;
 
 import com.otectus.runic_races.RunicRacesMod;
+import com.otectus.runic_races.ability.AbilityService;
 import com.otectus.runic_races.config.RRServerConfig;
 import com.otectus.runic_races.presentation.ProcDebounce;
 import com.otectus.runic_races.presentation.RunicPresentation;
@@ -20,7 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Server-side handler for flight flap and glide cancel packets.
+ * Server-side handler for flight flap and glide cancel packets (RR-016).
  */
 public final class FlightServerHandler {
 
@@ -30,25 +31,22 @@ public final class FlightServerHandler {
     private FlightServerHandler() {}
 
     public static void handleFlap(ServerPlayer player) {
-        if (com.otectus.runic_races.ability.AbilityService.withdrawn(player) || !player.isAlive() || player.isPassenger() || player.isInWater()) return;
-        String race = RaceHelper.getRaceName(player).orElse(null);
-        if (race == null) return;
+        AbilityService.reconcileIdentity(player);
+        // Must be actively gliding — kept verbatim for FlapGuardTest regression check.
+        if (!player.isFallFlying()) return;
+        if (!FlightConfig.canUseRacialFlightControls(player)) return;
 
+        String race = RaceHelper.getRaceName(player).orElse(null);
         FlightConfig config = FlightConfig.forRace(race).orElse(null);
         if (config == null) return;
 
-        // The legit client only sends flap packets mid-glide (FlightInputHandler);
-        // anything else is a forged packet angling for free vertical thrust.
-        if (!player.isFallFlying()) return;
-
-        // Rate-limit: reject packets that arrive too quickly
+        // Rate-limit: reject packets that arrive too quickly.
         long now = player.level().getGameTime();
         Long last = lastFlapTick.get(player.getUUID());
         if (last != null && now - last < MIN_FLAP_INTERVAL_TICKS) return;
-        // Stamp before the gating checks so denied flaps are rate-limited too.
         lastFlapTick.put(player.getUUID(), now);
 
-        // Check Origins cooldown resource
+        // Check Origins cooldown resource.
         if (!OriginsPowerHelper.isResourceReady(player, config.getCooldownResource())) return;
 
         // Feathers cost — only when Feather's is actually present, so standalone
@@ -57,8 +55,6 @@ public final class FlightServerHandler {
         if (featherCost > 0 && StaminaHelper.isAvailable() && RRServerConfig.FLAP_STAMINA_COST.get()) {
             if (!StaminaHelper.hasEnoughStamina(player, featherCost)
                     || !StaminaHelper.consumePlayerStamina(player, featherCost)) {
-                // Exhausted wings: refuse, and don't burn the cooldown. The banner shares the
-                // sound's one-second debounce — a held flap key is one message, not ten.
                 if (ProcDebounce.tryAcquire(player, "flap_deny", 20)) {
                     player.displayClientMessage(Component.translatable("message.runic_races.ability.no_stamina")
                             .withStyle(ChatFormatting.RED, ChatFormatting.BOLD), true);
@@ -97,21 +93,15 @@ public final class FlightServerHandler {
     }
 
     public static void handleCancel(ServerPlayer player) {
+        AbilityService.reconcileIdentity(player);
         if (!player.isFallFlying()) return;
+        // Authoritative RR flight child check: equipped elytra and non-RR flight layers are ignored (RR-016).
+        if (!FlightConfig.canUseRacialFlightControls(player)) return;
 
-        String race = RaceHelper.getRaceName(player).orElse(null);
-        if (race == null) return;
-
-        boolean innate = io.github.edwinmindcraft.apoli.api.component.IPowerContainer.get(player)
-                .map(c -> c.getPowers().stream().anyMatch(h -> h.isBound() && h.value().getFactory()
-                        instanceof io.github.edwinmindcraft.apoli.common.power.ElytraFlightPower)).orElse(false);
-        if (!innate) return;
-
-        // Glide-only races use the same fold controls; a powered flap profile is not required.
         player.stopFallFlying();
-
         RunicPresentation.fire(player, SignatureKey.FLIGHT_CANCEL);
 
+        String race = RaceHelper.getRaceName(player).orElse("unknown");
         RunicRacesMod.debug("[RunicRaces] {} canceled glide (race: {})",
                 player.getName().getString(), race);
     }

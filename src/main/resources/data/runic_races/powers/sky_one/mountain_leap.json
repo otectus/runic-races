@@ -9,7 +9,7 @@
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,
@@ -47,47 +47,50 @@
       "compare_to": 0
     },
     "entity_action": {
-      "type": "origins:and",
-      "actions": [
-        {
-          "type": "origins:add_velocity",
-          "x": 0.0,
-          "y": 1.0,
-          "z": 0.4,
-          "space": "local"
-        },
-        {
-          "type": "origins:apply_effect",
-          "effect": {
-            "effect": "minecraft:slow_falling",
-            "duration": 120,
-            "amplifier": 0,
-            "is_ambient": false,
-            "show_particles": true,
-            "show_icon": true
+      "type": "runic_races:safe_velocity",
+      "success_action": {
+        "type": "origins:and",
+        "actions": [
+          {
+            "type": "origins:add_velocity",
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.4,
+            "space": "local"
+          },
+          {
+            "type": "origins:apply_effect",
+            "effect": {
+              "effect": "minecraft:slow_falling",
+              "duration": 120,
+              "amplifier": 0,
+              "is_ambient": false,
+              "show_particles": true,
+              "show_icon": true
+            }
+          },
+          {
+            "type": "origins:apply_effect",
+            "effect": {
+              "effect": "minecraft:speed",
+              "duration": 80,
+              "amplifier": 0,
+              "is_ambient": false,
+              "show_particles": true,
+              "show_icon": true
+            }
+          },
+          {
+            "type": "runic_races:signature_presentation",
+            "key": "SKY_ONE_LEAP"
+          },
+          {
+            "type": "origins:change_resource",
+            "resource": "runic_races:sky_one/mountain_leap_cooldown_timer",
+            "change": 400
           }
-        },
-        {
-          "type": "origins:apply_effect",
-          "effect": {
-            "effect": "minecraft:speed",
-            "duration": 80,
-            "amplifier": 0,
-            "is_ambient": false,
-            "show_particles": true,
-            "show_icon": true
-          }
-        },
-        {
-          "type": "runic_races:signature_presentation",
-          "key": "SKY_ONE_LEAP"
-        },
-        {
-          "type": "origins:change_resource",
-          "resource": "runic_races:sky_one/mountain_leap_cooldown_timer",
-          "change": 400
-        }
-      ]
+        ]
+      }
     }
   }
 }

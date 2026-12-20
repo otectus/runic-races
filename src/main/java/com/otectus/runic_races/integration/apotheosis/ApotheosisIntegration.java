@@ -37,8 +37,14 @@ public class ApotheosisIntegration implements ModIntegration {
         AttributeInstance luckAttr = player.getAttribute(Attributes.LUCK);
         if (luckAttr == null) return;
 
-        double luckBonus = race == null || !com.otectus.runic_races.config.RRServerConfig.APOTHEOSIS_INTEGRATION.get()
-                ? 0.0 : RaceRegistry.getLuckBonus(race);
+        double luckBonus;
+        if (race == null || !com.otectus.runic_races.config.RRServerConfig.APOTHEOSIS_INTEGRATION.get()) {
+            luckBonus = 0.0;
+        } else if (com.otectus.runic_races.config.RRServerConfig.APOTHEOSIS_ADDITIVE_PASSIVE_LUCK.get()) {
+            luckBonus = RaceRegistry.getLegacyAdditiveLuckBonus(race);
+        } else {
+            luckBonus = RaceRegistry.getLuckBonus(race);
+        }
 
         // Reconcile desired against actual: an unchanged owned modifier is left alone, so a
         // same-race respawn or dimension change sends no attribute update at all.

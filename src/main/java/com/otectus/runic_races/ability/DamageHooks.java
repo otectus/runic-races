@@ -12,7 +12,20 @@ import java.util.*;
 /** Transaction-scoped accounting. Rewards run after actuallyHurt has performed its health write. */
 public final class DamageHooks {
     public static final String SHOT_KEY = "runic_races:stillleaf_shot";
-    private record Attack(ServerPlayer player, Entity primary, float charge) {}
+    private static final class Attack {
+        final ServerPlayer player;
+        final Entity primary;
+        final float charge;
+        final boolean sprinting;
+        boolean meleeRidersApplied;
+
+        Attack(ServerPlayer player, Entity primary, float charge, boolean sprinting) {
+            this.player = player;
+            this.primary = primary;
+            this.charge = charge;
+            this.sprinting = sprinting;
+        }
+    }
     private static final class Frame {
         final LivingEntity target;
         final DamageSource source;
@@ -26,9 +39,15 @@ public final class DamageHooks {
     private static final ThreadLocal<ArrayDeque<Frame>> FRAMES = ThreadLocal.withInitial(ArrayDeque::new);
     private static final ThreadLocal<ArrayDeque<Attack>> ATTACKS = ThreadLocal.withInitial(ArrayDeque::new);
     private DamageHooks() {}
-    public static void beginAttack(ServerPlayer p, Entity target, float charge) { ATTACKS.get().push(new Attack(p, target, charge)); }
+    public static void beginAttack(ServerPlayer p, Entity target, float charge) {
+        beginAttack(p, target, charge, p.isSprinting());
+    }
+    public static void beginAttack(ServerPlayer p, Entity target, float charge, boolean sprinting) {
+        ATTACKS.get().push(new Attack(p, target, charge, sprinting));
+    }
     public static void endAttack(ServerPlayer p) {
-        var stack = ATTACKS.get(); if (!stack.isEmpty() && stack.peek().player == p) stack.pop();
+        var stack = ATTACKS.get();
+        if (!stack.isEmpty() && stack.peek().player == p) stack.pop();
         if (stack.isEmpty()) ATTACKS.remove();
     }
     public static void begin(LivingEntity target, DamageSource source) { FRAMES.get().push(new Frame(target, source)); }
@@ -36,6 +55,12 @@ public final class DamageHooks {
         Attack attack = ATTACKS.get().peek();
         return !DamagePolicy.internal(source) && source.getDirectEntity() == p && source.getEntity() == p
                 && attack != null && attack.player == p && attack.primary == target && attack.charge >= threshold;
+    }
+    /** True iff this accepted damage belongs to the captured sprinting primary melee hit (RR-012). */
+    public static boolean isPrimarySprintMelee(ServerPlayer p, LivingEntity target, DamageSource source) {
+        Attack attack = ATTACKS.get().peek();
+        return !DamagePolicy.internal(source) && source.getDirectEntity() == p && source.getEntity() == p
+                && attack != null && attack.player == p && attack.primary == target && attack.sprinting;
     }
     public static float outgoing(LivingEntity target, DamageSource source, float amount) {
         Frame frame = FRAMES.get().peek();
@@ -101,8 +126,11 @@ public final class DamageHooks {
                         if (deal(defender, attacker, s.tuning.amount("reply_damage"), true) > 0)
                             AbilityFeedback.impact(defender, attacker.getBoundingBox().getCenter(), AbilityKind.CRYSTAL_ONE);
                     }
-                    AbilityService.sync(defender, s);
+                    AbilityService.sync(defender, s, true);
                 }
+            } else if (target instanceof ServerPlayer defended) {
+                // Keep allied Dawnward / Shellfast / Dominion HUD budgets live on depletion (RR-011).
+                AbilityService.syncRecipientWard(defended);
             }
         }
         if (lost > 0 && target instanceof ServerPlayer interrupted) {
@@ -151,8 +179,18 @@ public final class DamageHooks {
             }
             AbilityService.sync(p, s);
         }
-        // Existing venom and Blood Elf rewards use the same accepted-health accounting.
-        com.otectus.runic_races.event.RacialEventHandler.onAcceptedMeleeDamage(p, target, frame.source, lost);
+        // Existing venom, Blood Elf lifesteal, and Valen committed sprint shove use the same accepted-health
+        // accounting, guarded so nested Forge damage cannot duplicate any proc on one melee swing (RR-012).
+        Attack currentAttack = ATTACKS.get().peek();
+        boolean nestedDuplicate = currentAttack != null && currentAttack.player == p
+                && currentAttack.primary == target && currentAttack.meleeRidersApplied;
+        if (!nestedDuplicate) {
+            boolean primarySprint = isPrimarySprintMelee(p, target, frame.source);
+            if (currentAttack != null && currentAttack.player == p && currentAttack.primary == target) {
+                currentAttack.meleeRidersApplied = true;
+            }
+            com.otectus.runic_races.event.RacialEventHandler.onAcceptedMeleeDamage(p, target, frame.source, lost, primarySprint);
+        }
     }
     public static float deal(ServerPlayer p, LivingEntity target, float amount, boolean resonance) {
         if (!TargetPolicy.aimed(p, target) || amount <= 0 || !Float.isFinite(amount)) return 0;

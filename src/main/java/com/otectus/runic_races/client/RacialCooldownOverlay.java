@@ -4,12 +4,14 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.otectus.runic_races.RunicRacesMod;
 import com.otectus.runic_races.config.RRClientConfig;
 import com.otectus.runic_races.presentation.FamilyAccent;
+import com.otectus.runic_races.registry.ModSounds;
 import com.otectus.runic_races.util.RaceHelper;
 import io.github.apace100.origins.OriginsClient;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
@@ -19,11 +21,12 @@ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 import java.util.*;
 
 /**
- * Custom racial cooldown HUD. One slot per ability (16×16 icon + family-colored
- * frame). Cooldown progress is drawn as a vertical clock-wipe mask (dark overlay
- * shrinks from top → ready). When an ability is ready the frame alpha-pulses and
- * the cooldown→ready transition fires a one-shot white flash. Layout, scale,
- * opacity and feature toggles come from {@link RRClientConfig}.
+ * Unified racial HUD overlay (RR-014, RR-015, RR-022): renders ability cooldown slots,
+ * active status lines ({@link ExpansionClient}), and the {@link StateRuneOverlay} strip in
+ * a single measured composite layout.
+ *
+ * <p>Holds zero strong {@link Player} or {@code Level} references; tracks primitive entity ID
+ * and clears transient state on logout, level unload, player replacement, and resource reload.
  */
 public class RacialCooldownOverlay implements IGuiOverlay {
 
@@ -33,39 +36,78 @@ public class RacialCooldownOverlay implements IGuiOverlay {
     private static final int SLOT = ICON + FRAME * 2;        // 18
     private static final int ROW_SPACING = 4;
     private static final int TEXT_GAP = 4;
-    private static final int DEPLETED_OVERLAY = 0xCC000000;
-    private static final int READY_TEXT_COLOR = 0xFF9BE0A2;
-    private static final int COOLDOWN_TEXT_COLOR = 0xFFBBBBBB;
+    private static final int READY_TEXT_RGB = 0x9BE0A2;
+    private static final int COOLDOWN_TEXT_RGB = 0xBBBBBB;
+    private static final int NAME_TEXT_RGB = 0xDDDDDD;
     private static final int FLASH_TICKS = 6;
     private static final int DENY_TICKS = 12;
 
-    private static boolean debugLogged = false;
+    private static final Map<ResourceLocation, Long> DENY_UNTIL = new HashMap<>();
+    private static volatile boolean dirty = false;
+    private static RacialCooldownOverlay activeInstance = null;
 
-    // Deny pulses are triggered from AbilityDenyHandler (a different class), so this map is
-    // static. Values are game-time deadlines, not frame counters: the overlay renders once per
-    // frame, so counting down per render made a "12 tick" pulse last 12 frames — a fifth of a
-    // second at 60fps and barely visible above that, while a stuttering client stretched it out.
-    private static final Map<ResourceLocation, Long> denyUntil = new HashMap<>();
+    /** Force an immediate HUD refresh on packet or race change. */
+    public static void markDirty() {
+        dirty = true;
+    }
 
     /** Pulse the given ability slot red for {@link #DENY_TICKS} ticks (pressed while on cooldown). */
     public static void triggerDenyPulse(ResourceLocation resourceId) {
         net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
-        if (level == null) return;
-        denyUntil.put(resourceId, level.getGameTime() + DENY_TICKS);
+        if (level == null || resourceId == null) return;
+        DENY_UNTIL.put(resourceId, level.getGameTime() + DENY_TICKS);
     }
 
-    // Cached race + resource state
+    /** Clears all transient per-world/per-session HUD state even if the overlay never renders (RR-015). */
+    public static void resetAll() {
+        DENY_UNTIL.clear();
+        dirty = true;
+        RacialCooldownOverlay inst = activeInstance;
+        if (inst != null) {
+            inst.resetSession();
+        }
+    }
+
+    /** Clears resource-pack-dependent caches (texture presence, translated widths) on client reload (RR-015). */
+    public static void onResourceReload() {
+        RacialCooldownOverlay inst = activeInstance;
+        if (inst != null) {
+            inst.textureExists.clear();
+        }
+        ExpansionClient.invalidateLineCache();
+        StateRuneOverlay.invalidateCache();
+        dirty = true;
+    }
+
+    // Primitive entity identity — never holds a strong Player or Level reference (RR-015).
+    private int lastPlayerEntityId = -1;
     private String cachedRace = null;
     private long lastRaceCheck = -1;
+    private long lastResourceCheck = -1;
+    private boolean debugLogged = false;
+    private boolean prevReadyGlowEnabled = true;
+    private boolean prevReadySoundEnabled = true;
+
     private final Map<ResourceLocation, ResourceState> resourceCache = new HashMap<>();
     private final Map<ResourceLocation, Boolean> wasReady = new HashMap<>();
-    /** Game-time deadlines, for the same reason as {@link #denyUntil}. */
     private final Map<ResourceLocation, Long> flashUntil = new HashMap<>();
-    // Whether each ability's custom HUD texture is present in the loaded resource packs.
-    // Resolved once per texture (lookups are cheap but we avoid hitting the manager per frame).
     private final Map<ResourceLocation, Boolean> textureExists = new HashMap<>();
-    private long lastResourceCheck = -1;
-    private Player cachedPlayer = null;
+
+    public RacialCooldownOverlay() {
+        activeInstance = this;
+    }
+
+    private void resetSession() {
+        lastPlayerEntityId = -1;
+        cachedRace = null;
+        lastRaceCheck = -1;
+        lastResourceCheck = -1;
+        debugLogged = false;
+        resourceCache.clear();
+        wasReady.clear();
+        flashUntil.clear();
+        DENY_UNTIL.clear();
+    }
 
     private record ResourceState(int value, int max) {
         float readyProgress() {
@@ -80,28 +122,27 @@ public class RacialCooldownOverlay implements IGuiOverlay {
 
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
-        if (player == null || player.isSpectator()) return;
-        if (mc.options.hideGui) return;
+        if (player == null || player.isSpectator() || mc.options.hideGui) return;
 
         long gameTime = player.level().getGameTime();
+        int entityId = player.getId();
 
-        if (player != cachedPlayer) {
-            cachedPlayer = player;
-            cachedRace = null;
-            resourceCache.clear();
-            wasReady.clear();
-            flashUntil.clear();
-            lastRaceCheck = -1;
-            lastResourceCheck = -1;
-            debugLogged = false;
+        if (entityId != lastPlayerEntityId) {
+            resetSession();
+            lastPlayerEntityId = entityId;
+            StateRuneOverlay.resetAll();
         }
 
-        if (gameTime != lastRaceCheck || cachedRace == null) {
+        boolean refreshNow = dirty;
+        if (refreshNow || gameTime != lastRaceCheck || cachedRace == null) {
             String newRace = RaceHelper.getRaceName(player).orElse(null);
-            if (!java.util.Objects.equals(newRace, cachedRace)) {
+            if (!Objects.equals(newRace, cachedRace)) {
                 resourceCache.clear();
                 wasReady.clear();
                 flashUntil.clear();
+                DENY_UNTIL.clear();
+                StateRuneOverlay.resetAll();
+                refreshNow = true;
             }
             cachedRace = newRace;
             lastRaceCheck = gameTime;
@@ -121,12 +162,15 @@ public class RacialCooldownOverlay implements IGuiOverlay {
             debugLogged = true;
         }
 
-        if (gameTime - lastResourceCheck > 4) {
+        if (refreshNow || lastResourceCheck < 0 || gameTime - lastResourceCheck > 4) {
             updateResourceCache(player, abilities);
             lastResourceCheck = gameTime;
+            dirty = false;
         }
 
-        updateReadyFlashes(abilities, gameTime);
+        boolean readyGlow = RRClientConfig.HUD_READY_GLOW.get();
+        boolean readySound = RRClientConfig.HUD_READY_SOUND.get();
+        updateReadyTransitions(abilities, gameTime, readyGlow, readySound);
 
         float scale = (float) (double) RRClientConfig.HUD_SCALE.get();
         float opacity = (float) (double) RRClientConfig.HUD_OPACITY.get();
@@ -134,83 +178,130 @@ public class RacialCooldownOverlay implements IGuiOverlay {
 
         boolean minimal = RRClientConfig.HUD_MINIMAL_MODE.get();
         boolean showNames = RRClientConfig.HUD_SHOW_NAMES.get() && !minimal;
-        boolean readyGlow = RRClientConfig.HUD_READY_GLOW.get();
 
         Font font = mc.font;
+        FamilyAccent accent = FamilyAccent.forFamily(RaceHelper.getRaceFamily(cachedRace));
+
+        // Measure runes first so the unified composite layout reserves exact space with >=4px separation.
+        StateRuneOverlay.MeasuredRunes measuredRunes =
+                StateRuneOverlay.shared().measure(font, cachedRace, gameTime, partialTick);
+
+        int maxUsableUnscaledW = Math.max(64, (int) ((screenWidth - 20) / Math.max(0.5f, scale)));
+        int maxNameWidth = Math.max(48, maxUsableUnscaledW - SLOT - TEXT_GAP);
+
         int rowHeight = (showNames ? Math.max(SLOT, (SLOT - font.lineHeight) / 2 + 2 * font.lineHeight + 1) : SLOT) + ROW_SPACING;
-        var extraLines = ExpansionClient.lines();
-        int totalHeight = abilities.size() * rowHeight - ROW_SPACING
-                + (extraLines.isEmpty() ? 0 : ROW_SPACING + 3 + extraLines.size() * 11);
-        int textWidth = 48;
-        for (var ability : abilities) {
-            if (showNames) textWidth = Math.max(textWidth, font.width(ability.name()));
-            if (!minimal) {
+        List<Component> extraLines = ExpansionClient.lines(maxUsableUnscaledW);
+
+        int textWidth = 28;
+        boolean secondStageActive = ExpansionClient.secondStage();
+        for (AbilityIconRegistry.AbilityIcon ability : abilities) {
+            ResourceState st = resourceCache.get(ability.resourceId());
+            if (st != null && !st.isReady()) {
+                int secs = RacialHudLayout.displaySeconds(st.value());
+                Component cdText = formatCooldownOrRepress(ability, secs, secondStageActive, minimal);
+                textWidth = Math.max(textWidth, font.width(cdText));
+            } else if (!minimal) {
                 Component hint = resolveKeyHint(ability);
                 if (hint != null) textWidth = Math.max(textWidth, font.width(hint));
             }
+            if (showNames) {
+                int nameW = Math.min(maxNameWidth, font.width(ability.displayName()));
+                textWidth = Math.max(textWidth, nameW);
+            }
         }
-        int contentWidth = Math.max(SLOT + TEXT_GAP + textWidth, extraLines.stream().mapToInt(font::width).max().orElse(0));
+        int extraWidth = 0;
+        for (Component line : extraLines) {
+            extraWidth = Math.max(extraWidth, font.width(line));
+        }
 
-        int[] anchor = resolveAnchor(screenWidth, screenHeight, contentWidth, totalHeight, scale);
-        int baseX = anchor[0];
-        int baseY = anchor[1];
+        int cooldownW = Math.max(SLOT + TEXT_GAP + textWidth, extraWidth);
+        int cooldownH = abilities.size() * rowHeight - ROW_SPACING
+                + (extraLines.isEmpty() ? 0 : ROW_SPACING + 3 + extraLines.size() * 11);
+
+        RacialHudLayout.SafeInsets safeInsets = new RacialHudLayout.SafeInsets(
+                RRClientConfig.HUD_SAFE_MARGIN_TOP.get(),
+                RRClientConfig.HUD_SAFE_MARGIN_BOTTOM.get(),
+                RRClientConfig.HUD_SAFE_MARGIN_LEFT.get(),
+                RRClientConfig.HUD_SAFE_MARGIN_RIGHT.get()
+        );
+
+        RacialHudLayout.CompositePlacement layout = RacialHudLayout.compute(
+                RRClientConfig.HUD_ANCHOR.get(),
+                screenWidth, screenHeight, scale,
+                RRClientConfig.HUD_OFFSET_X.get(),
+                RRClientConfig.HUD_OFFSET_Y.get(),
+                safeInsets,
+                cooldownW, cooldownH,
+                !measuredRunes.isEmpty(),
+                measuredRunes.stripWidth(),
+                measuredRunes.stripHeight(),
+                measuredRunes.labelHeight()
+        );
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
 
         graphics.pose().pushPose();
-        graphics.pose().translate(baseX, baseY, 0);
+        graphics.pose().translate(layout.originX(), layout.originY(), 0);
         graphics.pose().scale(scale, scale, 1.0f);
 
+        // 1. State runes section (positioned outside cooldown block with >=4 scaled px separation).
+        if (!measuredRunes.isEmpty()) {
+            StateRuneOverlay.shared().renderMeasured(
+                    graphics, font, measuredRunes,
+                    layout.runeLocalX(), layout.runeLocalY(),
+                    layout.labelAboveRunes(), layout.rightAlignRunes(),
+                    maxUsableUnscaledW, opacity, accent, gameTime, partialTick
+            );
+        }
+
+        // 2. Cooldown slots section.
+        int cdX = layout.cooldownLocalX();
+        int cdY = layout.cooldownLocalY();
         for (int i = 0; i < abilities.size(); i++) {
             AbilityIconRegistry.AbilityIcon ability = abilities.get(i);
             ResourceState state = resourceCache.get(ability.resourceId());
-            int rowY = i * rowHeight;
-            renderSlot(graphics, font, ability, state, 0, rowY, opacity, minimal, showNames, readyGlow, gameTime);
+            int rowY = cdY + i * rowHeight;
+            renderSlot(graphics, font, ability, state, cdX, rowY, opacity, minimal, showNames,
+                    readyGlow, secondStageActive, maxNameWidth, gameTime);
         }
 
-        ExpansionClient.render(graphics, abilities.size() * rowHeight + 3, opacity, extraLines);
+        // 3. Status lines (ExpansionClient) below the ability slots.
+        if (!extraLines.isEmpty()) {
+            ExpansionClient.render(graphics, cdX, cdY + abilities.size() * rowHeight + 3, opacity, extraLines);
+        }
+
         graphics.pose().popPose();
         RenderSystem.disableBlend();
     }
 
-    private int[] resolveAnchor(int screenWidth, int screenHeight, int contentWidth, int totalHeight, float scale) {
-        int scaledWidth = (int) (contentWidth * scale);
-        int scaledHeight = (int) (totalHeight * scale);
-        RRClientConfig.HudAnchor anchor = RRClientConfig.HUD_ANCHOR.get();
-        int x, y;
-        switch (anchor) {
-            case TOP_LEFT -> { x = 6; y = 6; }
-            case TOP_RIGHT -> { x = screenWidth - scaledWidth - 6; y = 6; }
-            case BOTTOM_LEFT -> { x = 6; y = screenHeight - scaledHeight - 6; }
-            case BOTTOM_RIGHT -> { x = screenWidth - scaledWidth - 6; y = screenHeight - scaledHeight - 6; }
-            default -> { // ABOVE_HOTBAR
-                x = screenWidth - scaledWidth - 10;
-                y = screenHeight - 52 - scaledHeight;
+    private Component formatCooldownOrRepress(AbilityIconRegistry.AbilityIcon ability, int secs,
+                                              boolean secondStageActive, boolean minimal) {
+        Component secsComp = Component.translatable("hud.runic_races.seconds", secs);
+        if (!minimal && secondStageActive && ability.activation() == AbilityIconRegistry.Activation.PRIMARY) {
+            Component hint = resolveKeyHint(ability);
+            if (hint != null) {
+                return Component.empty().append(secsComp).append(" · ").append(hint);
             }
         }
-        x += RRClientConfig.HUD_OFFSET_X.get();
-        y += RRClientConfig.HUD_OFFSET_Y.get();
-        return new int[]{x, y};
+        return secsComp;
     }
 
     private void renderSlot(GuiGraphics graphics, Font font, AbilityIconRegistry.AbilityIcon ability,
                             ResourceState state, int x, int y, float opacity, boolean minimal,
-                            boolean showNames, boolean readyGlow, long gameTime) {
+                            boolean showNames, boolean readyGlow, boolean secondStageActive,
+                            int maxNameWidth, long gameTime) {
         FamilyAccent accent = ability.accent();
-        // No state yet means the server has not hydrated this cooldown (login, respawn,
-        // race change): show it as pending, never as a false "ready".
+        // Unknown (null) stays pending — never displays as ready before server hydration.
         boolean known = state != null;
         boolean ready = known && state.isReady();
-        int alphaByte = (int) (opacity * 255) & 0xFF;
+        int alphaByte = Math.max(0, Math.min(255, (int) (opacity * 255))) & 0xFF;
 
         float pulse = readyGlow && ready ? 0.75f + 0.25f * (float) Math.sin(gameTime * 0.15) : 1.0f;
-        int frameAlpha = (int) (alphaByte * pulse) & 0xFF;
+        int frameAlpha = Math.max(0, Math.min(255, (int) (alphaByte * pulse))) & 0xFF;
 
-        // --- Frame (1px border + 1px shadow) ---
         drawFrame(graphics, x, y, accent, frameAlpha);
 
-        // --- Icon ---
         int ix = x + FRAME;
         int iy = y + FRAME;
         RenderSystem.enableBlend();
@@ -220,60 +311,76 @@ public class RacialCooldownOverlay implements IGuiOverlay {
                     TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE);
             graphics.setColor(1f, 1f, 1f, 1f);
         } else {
-            graphics.renderItem(ability.icon(), ix, iy); // fallback: vanilla item stand-in
+            graphics.renderItem(ability.icon(), ix, iy);
         }
 
-        // --- Vertical clock-wipe cooldown mask ---
+        // Vertical clock-wipe cooldown mask — scaled by HUD opacity (RR-014 #2).
+        int maskAlpha = Math.max(0, Math.min(255, (int) (0xCC * opacity)));
+        int depletedOverlay = (maskAlpha << 24);
         if (known && !ready) {
-            float progress = state.readyProgress(); // 0 = just triggered, 1 = ready
+            float progress = state.readyProgress();
             int maskHeight = Math.max(0, (int) ((1.0f - progress) * ICON));
-            if (maskHeight > 0) {
-                graphics.fill(ix, iy, ix + ICON, iy + maskHeight, DEPLETED_OVERLAY);
+            if (maskHeight > 0 && maskAlpha > 0) {
+                graphics.fill(ix, iy, ix + ICON, iy + maskHeight, depletedOverlay);
             }
-        } else if (!known) {
-            graphics.fill(ix, iy, ix + ICON, iy + ICON, DEPLETED_OVERLAY);
+        } else if (!known && maskAlpha > 0) {
+            graphics.fill(ix, iy, ix + ICON, iy + ICON, depletedOverlay);
         }
 
-        // --- Ready transition flash (white overlay fading out) ---
-        Long flashEnd = flashUntil.get(ability.resourceId());
-        long flashLeft = flashEnd == null ? 0L : flashEnd - gameTime;
-        if (flashLeft > 0) {
-            float flashAlpha = (flashLeft / (float) FLASH_TICKS) * 0.7f;
-            int flashColor = ((int) (flashAlpha * 255) << 24) | 0xFFFFFF;
-            graphics.fill(ix, iy, ix + ICON, iy + ICON, flashColor);
+        // Ready transition flash — strictly gated on HUD_READY_GLOW (RR-014 #3).
+        if (readyGlow) {
+            Long flashEnd = flashUntil.get(ability.resourceId());
+            long flashLeft = flashEnd == null ? 0L : flashEnd - gameTime;
+            if (flashLeft > 0) {
+                float flashAlpha = (flashLeft / (float) FLASH_TICKS) * 0.7f * opacity;
+                int fa = Math.max(0, Math.min(255, (int) (flashAlpha * 255)));
+                if (fa > 0) {
+                    graphics.fill(ix, iy, ix + ICON, iy + ICON, (fa << 24) | 0xFFFFFF);
+                }
+            }
         }
 
-        // --- Deny pulse (red overlay: pressed while on cooldown) ---
-        // Read-only: a deadline needs no decrement, so the pulse no longer depends on how many
-        // frames the HUD happens to draw, and a stale entry simply stops matching.
-        Long denyEnd = denyUntil.get(ability.resourceId());
+        // Deny pulse (red overlay: pressed while on cooldown), scaled by opacity.
+        Long denyEnd = DENY_UNTIL.get(ability.resourceId());
         long denyLeft = denyEnd == null ? 0L : denyEnd - gameTime;
         if (denyLeft > 0) {
-            float denyAlpha = (denyLeft / (float) DENY_TICKS) * 0.6f;
-            int denyColor = ((int) (denyAlpha * 255) << 24) | 0xFF3333;
-            graphics.fill(ix, iy, ix + ICON, iy + ICON, denyColor);
-        }
-
-        // --- Side text: seconds remaining / key hint ---
-        int textX = x + SLOT + TEXT_GAP;
-        int textY = y + (SLOT - font.lineHeight) / 2;
-        if (known && !ready) {
-            int secondsRemaining = Math.max(0, state.value() / 20);
-            graphics.drawString(font, secondsRemaining + "s", textX, textY, COOLDOWN_TEXT_COLOR, false);
-        } else if (ready && !minimal) {
-            Component keyHint = resolveKeyHint(ability);
-            if (keyHint != null) {
-                graphics.drawString(font, keyHint, textX, textY, READY_TEXT_COLOR, false);
+            float denyAlpha = (denyLeft / (float) DENY_TICKS) * 0.6f * opacity;
+            int da = Math.max(0, Math.min(255, (int) (denyAlpha * 255)));
+            if (da > 0) {
+                graphics.fill(ix, iy, ix + ICON, iy + ICON, (da << 24) | 0xFF3333);
             }
         }
 
-        // --- Ability name label (learning mode) ---
-        if (showNames) {
-            graphics.drawString(font, ability.name(), textX, textY + font.lineHeight + 1, 0xFFDDDDDD, false);
+        // Side text: ceiling seconds remaining / re-press hint / key hint — always opacity-scaled.
+        if (alphaByte > 4) {
+            int textX = x + SLOT + TEXT_GAP;
+            int textY = y + (SLOT - font.lineHeight) / 2;
+            if (known && !ready) {
+                int secondsRemaining = RacialHudLayout.displaySeconds(state.value());
+                Component cdText = formatCooldownOrRepress(ability, secondsRemaining, secondStageActive, minimal);
+                int textColor = (secondStageActive && !minimal && ability.activation() == AbilityIconRegistry.Activation.PRIMARY)
+                        ? ((alphaByte << 24) | READY_TEXT_RGB)
+                        : ((alphaByte << 24) | COOLDOWN_TEXT_RGB);
+                graphics.drawString(font, cdText, textX, textY, textColor, false);
+            } else if (ready && !minimal) {
+                Component keyHint = resolveKeyHint(ability);
+                if (keyHint != null) {
+                    graphics.drawString(font, keyHint, textX, textY, (alphaByte << 24) | READY_TEXT_RGB, false);
+                }
+            }
+
+            // Translated ability name label (learning mode) — truncated if narrow so cooldown/key never hides.
+            if (showNames) {
+                Component label = ability.displayName();
+                if (font.width(label) > maxNameWidth) {
+                    label = Component.literal(font.plainSubstrByWidth(label.getString(), Math.max(16, maxNameWidth - 6)) + "…");
+                }
+                graphics.drawString(font, label, textX, textY + font.lineHeight + 1,
+                        (alphaByte << 24) | NAME_TEXT_RGB, false);
+            }
         }
     }
 
-    /** True if a custom ability texture is present; result is cached per texture. */
     private boolean hasTexture(ResourceLocation texture) {
         if (texture == null) return false;
         Boolean cached = textureExists.get(texture);
@@ -287,14 +394,12 @@ public class RacialCooldownOverlay implements IGuiOverlay {
         int accentArgb = (alpha << 24) | (accent.accent() & 0x00FFFFFF);
         int shadowArgb = (Math.max(0, alpha - 60) << 24) | (accent.shadow() & 0x00FFFFFF);
         int outer = SLOT;
-        // Shadow edge (bottom/right) — 1px outside the accent border
         graphics.fill(x + 1, y + outer - 1, x + outer, y + outer, shadowArgb);
         graphics.fill(x + outer - 1, y + 1, x + outer, y + outer, shadowArgb);
-        // Accent border (top/left and inner)
-        graphics.fill(x, y, x + outer, y + 1, accentArgb);                   // top
-        graphics.fill(x, y, x + 1, y + outer, accentArgb);                   // left
-        graphics.fill(x + outer - 1, y, x + outer, y + outer - 1, accentArgb); // right
-        graphics.fill(x, y + outer - 1, x + outer - 1, y + outer, accentArgb); // bottom
+        graphics.fill(x, y, x + outer, y + 1, accentArgb);
+        graphics.fill(x, y, x + 1, y + outer, accentArgb);
+        graphics.fill(x + outer - 1, y, x + outer, y + outer - 1, accentArgb);
+        graphics.fill(x, y + outer - 1, x + outer - 1, y + outer, accentArgb);
     }
 
     private Component resolveKeyHint(AbilityIconRegistry.AbilityIcon ability) {
@@ -306,20 +411,34 @@ public class RacialCooldownOverlay implements IGuiOverlay {
         return key == null || key.isUnbound() ? null : key.getTranslatedKeyMessage();
     }
 
-    private void updateReadyFlashes(List<AbilityIconRegistry.AbilityIcon> abilities, long gameTime) {
+    /**
+     * Evaluates genuine cooldown->ready transitions with independent {@code readyGlow} and
+     * {@code readySound} controls (RR-014 #3). Disabling glow immediately discards pending flashes;
+     * re-enabling either control resynchronizes {@code wasReady} without replaying stale transitions.
+     */
+    private void updateReadyTransitions(List<AbilityIconRegistry.AbilityIcon> abilities, long gameTime,
+                                        boolean readyGlow, boolean readySound) {
+        if (!readyGlow) {
+            flashUntil.clear();
+        }
+        boolean glowReenabled = readyGlow && !prevReadyGlowEnabled;
+        boolean soundReenabled = readySound && !prevReadySoundEnabled;
+        prevReadyGlowEnabled = readyGlow;
+        prevReadySoundEnabled = readySound;
+
         for (AbilityIconRegistry.AbilityIcon ability : abilities) {
             ResourceLocation id = ability.resourceId();
             ResourceState state = resourceCache.get(id);
-            // Unknown is not a transition: the first hydrated value never flashes.
             if (state == null) continue;
             boolean nowReady = state.isReady();
             boolean prevReady = wasReady.getOrDefault(id, nowReady);
             if (nowReady && !prevReady) {
-                flashUntil.put(id, gameTime + FLASH_TICKS);
-                if (RRClientConfig.HUD_READY_GLOW.get()) {
-                    // forUI(sound, pitch, volume) — pitch varies per family for identity
-                    Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                            com.otectus.runic_races.registry.ModSounds.ABILITY_READY.get(),
+                if (readyGlow && !glowReenabled) {
+                    flashUntil.put(id, gameTime + FLASH_TICKS);
+                }
+                if (readySound && !soundReenabled) {
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
+                            ModSounds.ABILITY_READY.get(),
                             ability.accent().readyPitch(), 0.6f));
                 }
             }

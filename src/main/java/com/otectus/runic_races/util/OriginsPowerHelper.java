@@ -63,6 +63,7 @@ public final class OriginsPowerHelper {
 
         ConfiguredPower configuredPower = (ConfiguredPower) holder.value();
         configuredPower.assign(player, value);
+        com.otectus.runic_races.ability.LegacyCooldownLedger.record(player, powerId, value);
         if (sync) container.sync();
     }
 }

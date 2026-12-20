@@ -69,7 +69,7 @@ RACES = [
          lore="Watchful scaled survivors who let the world move first. Their patience prepares a close ambush; venom is another bloodline's answer.",
          active="After staying nearly still for 1s, prepare a {duration}s ambush. Your next successful primary melee hit at 90% charge adds 3 HP and Slowness I for 2s. You may move freely after arming.",
          passive="+2 armor and 15 additional seconds of air before drowning. Respiration still helps; this is finite breath, not water breathing.",
-         weakness="Move 5% slower. In tagged cold biomes, attack 15% slower and take 25% more freezing damage. Leather insulation, Fire Resistance, being on fire, or a lit campfire/fire/lava within 2 blocks prevents the cold state.",
+         weakness="Move 5% slower. In tagged cold biomes, attack 15% slower and take 25% more freezing damage. Leather insulation, Fire Resistance, being on fire, or a lit campfire/fire/lava within 2 blocks horizontally and 1 block vertically prevents the cold state.",
          params=dict(stationary_ticks=20,bonus=3,min_charge=.9,effect_ticks=40),attrs_p=dict(armor=2),traits_p=dict(extra_air=300),attrs_w=dict(speed=-.05),traits_w=dict(cold_attack_slow=.15,cold_freeze_extra=.25)),
     dict(id="chelon",family="bestial",display="Chelon",scale=1.05,feathers=24,impact=2,ars=(1,1),iss=1,
          powers=("shellfast","living_shell","unhurried"),names=("Shellfast","Living Shell","Unhurried"),cd=900,duration=100,

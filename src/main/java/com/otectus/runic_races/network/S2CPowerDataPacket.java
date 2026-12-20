@@ -67,7 +67,8 @@ public record S2CPowerDataPacket(int entityId, List<Entry> entries) {
     private static final class ClientHandler {
         @SuppressWarnings({"rawtypes", "unchecked"})
         private static void receive(S2CPowerDataPacket msg) {
-            var level = net.minecraft.client.Minecraft.getInstance().level;
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            var level = mc.level;
             if (level == null) return;
             var entity = level.getEntity(msg.entityId);
             if (entity == null) return;
@@ -79,6 +80,9 @@ public record S2CPowerDataPacket(int entityId, List<Entry> entries) {
                 Holder holder = container.getPower(entry.power());
                 if (holder == null || !holder.isBound()) continue;
                 ((ConfiguredPower) holder.value()).deserialize(container, entry.data());
+            }
+            if (entity == mc.player) {
+                com.otectus.runic_races.client.RacialCooldownOverlay.markDirty();
             }
         }
     }

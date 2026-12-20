@@ -3,6 +3,7 @@ package com.otectus.runic_races.client;
 import com.otectus.runic_races.RunicRacesMod;
 import com.otectus.runic_races.presentation.FamilyAccent;
 import com.otectus.runic_races.race.RaceRegistry;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,9 +25,15 @@ public class AbilityIconRegistry {
             ResourceLocation texture,
             ItemStack icon,
             String name,
+            String translationKey,
             Activation activation,
             FamilyAccent accent
-    ) {}
+    ) {
+        /** Localized ability label for HUD rendering (RR-022). */
+        public Component displayName() {
+            return Component.translatable(translationKey);
+        }
+    }
 
     private static final Map<String, List<AbilityIcon>> RACE_ABILITIES = new LinkedHashMap<>();
 
@@ -150,11 +157,18 @@ public class AbilityIconRegistry {
         String stem = resourcePath.endsWith("_cooldown_timer")
                 ? resourcePath.substring(0, resourcePath.length() - "_cooldown_timer".length())
                 : resourcePath;
+        String[] parts = stem.split("/", 2);
+        String race = parts[0];
+        String powerStem = parts.length > 1 ? parts[1] : stem;
+        String translationKey = activation == Activation.FLAP
+                ? "hud.runic_races.flap." + race
+                : "power.runic_races." + race + "." + powerStem + ".name";
         return new AbilityIcon(
                 new ResourceLocation("runic_races", resourcePath),
                 new ResourceLocation("runic_races", "textures/gui/ability/" + stem + ".png"),
                 new ItemStack(item),
                 name,
+                translationKey,
                 activation,
                 FamilyAccent.UNKNOWN // overwritten in register() once we know the owning race
         );
@@ -165,7 +179,7 @@ public class AbilityIconRegistry {
         List<AbilityIcon> tinted = new ArrayList<>(icons.length);
         for (AbilityIcon raw : icons) {
             tinted.add(new AbilityIcon(raw.resourceId(), raw.texture(), raw.icon(), raw.name(),
-                    raw.activation(), accent));
+                    raw.translationKey(), raw.activation(), accent));
         }
         RACE_ABILITIES.put(race, List.copyOf(tinted));
     }

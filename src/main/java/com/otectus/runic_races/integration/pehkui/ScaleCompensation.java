@@ -26,6 +26,8 @@ public final class ScaleCompensation {
     public static final double MIN_VELOCITY = 0.003;
     private static final int BISECTION_STEPS = 48;
     private static final int MAX_TICKS = 4096;
+    private static final java.util.concurrent.ConcurrentHashMap<Integer, Float> JUMP_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private ScaleCompensation() {}
 
@@ -62,14 +64,21 @@ public final class ScaleCompensation {
      * taller, and for invalid scales.
      */
     public static float jumpMultiplier(float raceScale) {
-        if (!(raceScale > 0.0f) || raceScale >= 1.0f) return 1.0f;
+        if (!Float.isFinite(raceScale) || !(raceScale > 0.0f) || raceScale >= 1.0f) return 1.0f;
+        int key = Float.floatToIntBits(raceScale);
+        Float cached = JUMP_CACHE.get(key);
+        if (cached != null) return cached;
         double target = jumpApex(VANILLA_JUMP_POWER, 1.0);
         double low = 1.0, high = 1.0 / raceScale;
         for (int i = 0; i < BISECTION_STEPS; i++) {
             double mid = (low + high) / 2.0;
             if (scaledApex(raceScale, mid) < target) low = mid; else high = mid;
         }
-        return (float) high;
+        float solved = (float) high;
+        if (JUMP_CACHE.size() < 256) {
+            JUMP_CACHE.putIfAbsent(key, solved);
+        }
+        return solved;
     }
 
     /**

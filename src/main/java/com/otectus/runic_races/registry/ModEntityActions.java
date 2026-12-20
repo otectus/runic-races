@@ -3,13 +3,17 @@ package com.otectus.runic_races.registry;
 import com.otectus.runic_races.RunicRacesMod;
 import com.otectus.runic_races.action.AfflictHostilesAction;
 import com.otectus.runic_races.action.BuffAlliesAction;
+import com.otectus.runic_races.action.CheckedPlaceTrapAction;
+import com.otectus.runic_races.action.CheckedSummonMinionAction;
 import com.otectus.runic_races.action.ClearEffectsByCategoryAction;
 import com.otectus.runic_races.action.ConeBreathAction;
 import com.otectus.runic_races.action.ConsumeManaAction;
 import com.otectus.runic_races.action.ConsumeStaminaAction;
 import com.otectus.runic_races.action.GlowHostilesAction;
+import com.otectus.runic_races.action.PaidCastAction;
 import com.otectus.runic_races.action.PlaceTrapAction;
 import com.otectus.runic_races.action.CooldownDecayAction;
+import com.otectus.runic_races.action.SafeVelocityAction;
 import com.otectus.runic_races.action.ShowBannerAction;
 import com.otectus.runic_races.action.SignaturePresentationAction;
 import com.otectus.runic_races.action.SummonMinionAction;
@@ -68,6 +72,18 @@ public class ModEntityActions {
 
     public static final RegistryObject<CooldownDecayAction> COOLDOWN_DECAY =
             ENTITY_ACTIONS.register("cooldown_decay", CooldownDecayAction::new);
+
+    public static final RegistryObject<PaidCastAction> PAID_CAST =
+            ENTITY_ACTIONS.register("paid_cast", PaidCastAction::new);
+
+    public static final RegistryObject<CheckedPlaceTrapAction> CHECKED_PLACE_TRAP =
+            ENTITY_ACTIONS.register("checked_place_trap", CheckedPlaceTrapAction::new);
+
+    public static final RegistryObject<CheckedSummonMinionAction> CHECKED_SUMMON_MINION =
+            ENTITY_ACTIONS.register("checked_summon_minion", CheckedSummonMinionAction::new);
+
+    public static final RegistryObject<SafeVelocityAction> SAFE_VELOCITY =
+            ENTITY_ACTIONS.register("safe_velocity", SafeVelocityAction::new);
 
     public static void register(IEventBus modBus) {
         ENTITY_ACTIONS.register(modBus);

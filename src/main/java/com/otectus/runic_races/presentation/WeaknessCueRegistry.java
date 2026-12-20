@@ -37,7 +37,9 @@ public final class WeaknessCueRegistry {
         // loudest one; the frost-kin get a melting-rime hiss.
         override("dryad", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_KINDLING);
         override("mirecap", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_KINDLING);
+        override("moss_one", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_KINDLING);
         override("ice_drake", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_THAW);
+        override("ice_elf", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_THAW);
         override("frost_one", RaceStateFlags.FIRE_VULNERABLE, SignatureKey.WEAKNESS_THAW);
 
         // Going under: the cat protests, the storm scales short out. Iron One and

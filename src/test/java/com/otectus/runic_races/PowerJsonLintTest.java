@@ -45,8 +45,21 @@ class PowerJsonLintTest {
             "runic_races:bog_homes"
     );
 
-    /** Known origins:area_of_effect violations — keep empty; add entries only with a dated reason. */
-    private static final Set<String> AREA_OF_EFFECT_KNOWN_VIOLATIONS = Set.of();
+    /** Valid vanilla 1.20.1 damage message IDs used by origins:name damage conditions. */
+    private static final Set<String> KNOWN_DAMAGE_MESSAGE_IDS = Set.of(
+            "inFire", "lightningBolt", "onFire", "lava", "hotFloor", "inWall", "cramming",
+            "drown", "starve", "cactus", "fall", "flyIntoWall", "outOfWorld", "generic",
+            "magic", "wither", "anvil", "fallingBlock", "dragonBreath", "dryout",
+            "sweetBerryBush", "freeze", "fallingStalactite", "stalagmite", "sting",
+            "mob", "player", "arrow", "trident", "fireworks", "fireball", "witherSkull",
+            "thrown", "indirectMagic", "thorns", "explosion", "explosion.player",
+            "badRespawnPoint", "sonic_boom", "genericKill"
+    );
+
+    /** Verified Origins HUD resource sprite paths shipped in the pinned Origins jar. */
+    private static final Set<String> VALID_HUD_SPRITES = Set.of(
+            "origins:textures/gui/resource_bar.png"
+    );
 
     @Test
     void lintAllPowerJsons() throws IOException {
@@ -97,10 +110,30 @@ class PowerJsonLintTest {
                 }
 
                 // Rule: no origins:area_of_effect (use runic_races:afflict_hostiles instead)
-                if ("origins:area_of_effect".equals(typeOf(obj))
-                        && !AREA_OF_EFFECT_KNOWN_VIOLATIONS.contains(relative)) {
+                if ("origins:area_of_effect".equals(typeOf(obj))) {
                     problems.add(relative + ": uses origins:area_of_effect — offensive AoE actives"
                             + " must use runic_races:afflict_hostiles");
+                }
+
+                // Rule (RR-029): hud_render.sprite_location must point to a real shipped texture, even when hidden.
+                if (obj.has("hud_render") && obj.get("hud_render").isJsonObject()) {
+                    JsonObject hr = obj.getAsJsonObject("hud_render");
+                    if (hr.has("sprite_location") && hr.get("sprite_location").isJsonPrimitive()) {
+                        String sprite = hr.get("sprite_location").getAsString();
+                        if (!VALID_HUD_SPRITES.contains(sprite)) {
+                            problems.add(relative + " (" + path + "): hud_render.sprite_location '"
+                                    + sprite + "' is not in verified sprites " + VALID_HUD_SPRITES);
+                        }
+                    }
+                }
+
+                // Rule (RR-029): origins:name damage conditions must use vanilla message IDs, not registry IDs like mob_projectile.
+                if ("origins:name".equals(typeOf(obj)) && obj.has("name") && obj.get("name").isJsonPrimitive()) {
+                    String msgId = obj.get("name").getAsString();
+                    if (!KNOWN_DAMAGE_MESSAGE_IDS.contains(msgId)) {
+                        problems.add(relative + " (" + path + "): origins:name uses unknown damage message id '"
+                                + msgId + "' (use vanilla message IDs or damage tags)");
+                    }
                 }
 
                 // Rule: timed effects applied from action_over_time must outlast the interval.

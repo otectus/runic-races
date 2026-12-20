@@ -13,8 +13,10 @@ import java.util.*;
  */
 public final class RaceRegistry {
 
-    private static final Map<String, RaceDefinition> RACES = new LinkedHashMap<>();
-    private static final Map<String, List<RaceDefinition>> FAMILIES = new LinkedHashMap<>();
+    private static final Map<String, RaceDefinition> RACES;
+    private static final Map<String, List<RaceDefinition>> FAMILIES;
+    private static final Map<String, List<SlotGrant>> SLOT_GRANTS_BY_RACE;
+    private static final Set<SlotGrant> ALL_SLOT_GRANTS;
 
     // Curios slot grant UUIDs — stable across sessions. One slot type per family.
     private static final UUID ELVEN_NECKLACE_UUID  = UUID.fromString("c1d2e3f4-5678-9abc-def0-123456789001");
@@ -22,9 +24,14 @@ public final class RaceRegistry {
     private static final UUID FAEBORNE_RING_UUID    = UUID.fromString("c1d2e3f4-5678-9abc-def0-123456789003");
     private static final UUID UNDEAD_CHARM_UUID     = UUID.fromString("c1d2e3f4-5678-9abc-def0-123456789004");
 
+    private static final Map<String, RaceDefinition> BUILD_RACES = new LinkedHashMap<>();
+    private static final Map<String, List<RaceDefinition>> BUILD_FAMILIES = new LinkedHashMap<>();
+    private static final Map<UUID, SlotGrant> BUILD_SLOT_UUIDS = new HashMap<>();
+
     static {
         // === Human === gold · generalists, fortune, versatility
-        register(new RaceDefinition("primian",   "human",   "Primian", 1.00f, 20,  1.0, RaceDefinition.NO_SLOTS));
+        // Primian's passive grants +1 Luck directly; optional Apotheosis delta defaults to 0.0 (RR-020).
+        register(new RaceDefinition("primian",   "human",   "Primian", 1.00f, 20,  0.0, RaceDefinition.NO_SLOTS));
         register(new RaceDefinition("celeron",   "human",   "Celeron", 0.95f, 22,  0.5, 1.3f, false, RaceDefinition.NO_SLOTS));
         register(new RaceDefinition("magi",      "human",   "Magi",    1.00f, 16,  0.0, RaceDefinition.NO_SLOTS));
         register(new RaceDefinition("valen",     "human",   "Valen",   1.10f, 26,  0.0, RaceDefinition.NO_SLOTS));
@@ -40,7 +47,8 @@ public final class RaceRegistry {
         register(new RaceDefinition("frost_one", "dwarven", "Frost One", 0.72f, 26, 0.0, dwarvenSlots()));
         register(new RaceDefinition("iron_one",  "dwarven", "Iron One",  0.70f, 26, 0.0, dwarvenSlots()));
         register(new RaceDefinition("sky_one",   "dwarven", "Sky One",   0.74f, 22, 0.0, dwarvenSlots()));
-        register(new RaceDefinition("runic_one", "dwarven", "Runic One", 0.70f, 22, 0.5, dwarvenSlots()));
+        // Runic One's passive grants +1 Luck directly; optional Apotheosis delta defaults to 0.0 (RR-020).
+        register(new RaceDefinition("runic_one", "dwarven", "Runic One", 0.70f, 22, 0.0, dwarvenSlots()));
         // === Bestial === green · senses + agility, predatory
         register(new RaceDefinition("arachnid",  "bestial", "Arachnid", 0.90f, 18, 0.0, 1.0f, true,  RaceDefinition.NO_SLOTS));
         register(new RaceDefinition("avian",     "bestial", "Avian",    0.90f, 18, 0.0, 1.4f, false, RaceDefinition.NO_SLOTS));
@@ -49,7 +57,8 @@ public final class RaceRegistry {
         register(new RaceDefinition("kitsune",   "bestial", "Kitsune",  0.92f, 18, 0.5, RaceDefinition.NO_SLOTS));
         register(new RaceDefinition("serpen",    "bestial", "Serpen",   0.95f, 18, 0.0, 1.0f, true,  RaceDefinition.NO_SLOTS));
         // === Faeborne === teal · magic + illusion, small/fragile
-        register(new RaceDefinition("changeling","faeborne","Changeling", 0.90f, 18, -0.5, faeborneSlots()));
+        // Changeling's passive grants +1 Luck directly; optional Apotheosis delta defaults to 0.0 (RR-020).
+        register(new RaceDefinition("changeling","faeborne","Changeling", 0.90f, 18,  0.0, faeborneSlots()));
         register(new RaceDefinition("dryad",     "faeborne","Dryad",      0.95f, 16,  0.0, faeborneSlots()));
         register(new RaceDefinition("sprite",    "faeborne","Sprite",     0.45f, 12,  0.0, 1.5f, false, faeborneSlots()));
         register(new RaceDefinition("nymph",     "faeborne","Nymph",      0.95f, 16,  0.0, faeborneSlots()));
@@ -95,8 +104,29 @@ public final class RaceRegistry {
         register(new RaceDefinition("sparkfinger", "goblinoid", "Sparkfinger", 0.62f, 18, 0.0, 1.25f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(1.00, 1.00, 1.00f));
         register(new RaceDefinition("gloomskulk", "goblinoid", "Gloomskulk", 0.58f, 18, 0.0, 1.30f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.95, 1.05, 0.95f));
         register(new RaceDefinition("mirecap", "goblinoid", "Mirecap", 0.60f, 16, 0.0, 1.25f, true, RaceDefinition.NO_SLOTS).withMagicAffinity(1.12, 0.92, 1.08f));
-        register(new RaceDefinition("goldtooth", "goblinoid", "Goldtooth", 0.64f, 20, 1.0, 1.25f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.95, 1.05, 0.95f));
+        // Goldtooth's passive grants +1 Luck directly; optional Apotheosis delta defaults to 0.0 (RR-020).
+        register(new RaceDefinition("goldtooth", "goblinoid", "Goldtooth", 0.64f, 20, 0.0, 1.25f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.95, 1.05, 0.95f));
         register(new RaceDefinition("hobgoblin", "goblinoid", "Hobgoblin", 0.86f, 22, 0.0, 1.00f, false, RaceDefinition.NO_SLOTS).withMagicAffinity(0.85, 1.15, 0.85f));
+
+        RACES = Collections.unmodifiableMap(new LinkedHashMap<>(BUILD_RACES));
+        Map<String, List<RaceDefinition>> frozenFamilies = new LinkedHashMap<>();
+        for (Map.Entry<String, List<RaceDefinition>> entry : BUILD_FAMILIES.entrySet()) {
+            frozenFamilies.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        FAMILIES = Collections.unmodifiableMap(frozenFamilies);
+
+        Map<String, List<SlotGrant>> frozenSlots = new HashMap<>();
+        Set<SlotGrant> union = new LinkedHashSet<>();
+        for (RaceDefinition def : RACES.values()) {
+            List<SlotGrant> list = def.slotGrantList();
+            frozenSlots.put(def.name(), list);
+            union.addAll(list);
+        }
+        SLOT_GRANTS_BY_RACE = Collections.unmodifiableMap(frozenSlots);
+        ALL_SLOT_GRANTS = Collections.unmodifiableSet(union);
+        BUILD_RACES.clear();
+        BUILD_FAMILIES.clear();
+        BUILD_SLOT_UUIDS.clear();
     }
 
     private static SlotGrant[] elvenSlots() {
@@ -116,8 +146,27 @@ public final class RaceRegistry {
     }
 
     private static void register(RaceDefinition def) {
-        RACES.put(def.name(), def);
-        FAMILIES.computeIfAbsent(def.family(), k -> new ArrayList<>()).add(def);
+        validateAndInsert(BUILD_RACES, BUILD_FAMILIES, BUILD_SLOT_UUIDS, def);
+    }
+
+    /** Package-private so unit tests can verify duplicate and contradictory-UUID rejection directly. */
+    static void validateAndInsert(Map<String, RaceDefinition> races,
+                                  Map<String, List<RaceDefinition>> families,
+                                  Map<UUID, SlotGrant> slotUuids,
+                                  RaceDefinition def) {
+        Objects.requireNonNull(def, "RaceDefinition must not be null");
+        if (races.containsKey(def.name())) {
+            throw new IllegalStateException("Duplicate race registration: " + def.name());
+        }
+        for (SlotGrant grant : def.slotGrantList()) {
+            SlotGrant existing = slotUuids.putIfAbsent(grant.uuid(), grant);
+            if (existing != null && !existing.equals(grant)) {
+                throw new IllegalStateException("Contradictory SlotGrant UUID " + grant.uuid()
+                        + " between " + existing + " and " + grant + " on race " + def.name());
+            }
+        }
+        races.put(def.name(), def);
+        families.computeIfAbsent(def.family(), k -> new ArrayList<>()).add(def);
     }
 
     // === Public API ===
@@ -127,19 +176,19 @@ public final class RaceRegistry {
     }
 
     public static Collection<RaceDefinition> allRaces() {
-        return Collections.unmodifiableCollection(RACES.values());
+        return RACES.values();
     }
 
     public static Set<String> allRaceNames() {
-        return Collections.unmodifiableSet(RACES.keySet());
+        return RACES.keySet();
     }
 
     public static List<RaceDefinition> racesInFamily(String family) {
-        return FAMILIES.getOrDefault(family, Collections.emptyList());
+        return FAMILIES.getOrDefault(family, List.of());
     }
 
     public static Set<String> allFamilies() {
-        return Collections.unmodifiableSet(FAMILIES.keySet());
+        return FAMILIES.keySet();
     }
 
     public static float getScale(String raceName) {
@@ -162,9 +211,28 @@ public final class RaceRegistry {
         return def != null ? def.luckBonus() : 0.0;
     }
 
+    /**
+     * Opt-in legacy additive Apotheosis luck deltas for the four passive-Luck races (RR-020).
+     * Active only when {@code integration.apotheosisAdditivePassiveLuck} is explicitly enabled.
+     */
+    public static double getLegacyAdditiveLuckBonus(String raceName) {
+        if (raceName == null) return 0.0;
+        return switch (raceName) {
+            case "primian", "goldtooth" -> 1.0;
+            case "runic_one" -> 0.5;
+            case "changeling" -> -0.5;
+            default -> getLuckBonus(raceName);
+        };
+    }
+
     public static SlotGrant[] getSlotGrants(String raceName) {
         RaceDefinition def = RACES.get(raceName);
         return def != null ? def.curiosSlotGrants() : RaceDefinition.NO_SLOTS;
+    }
+
+    /** Immutable internal view for hot lookups without array cloning. */
+    public static List<SlotGrant> getSlotGrantList(String raceName) {
+        return SLOT_GRANTS_BY_RACE.getOrDefault(raceName, List.of());
     }
 
     /** Multiplier on knockback received (1.0 = vanilla; lightweight races are above 1.0). */
@@ -181,20 +249,8 @@ public final class RaceRegistry {
 
     /** Returns all distinct SlotGrant entries across all races, for cleanup purposes. */
     public static Set<SlotGrant> allSlotGrants() {
-        Set<SlotGrant> all = allSlotGrants;
-        if (all == null) {
-            // The race table is immutable after class init, so the union is computed once.
-            Set<SlotGrant> union = new LinkedHashSet<>();
-            for (RaceDefinition def : RACES.values()) {
-                Collections.addAll(union, def.curiosSlotGrants());
-            }
-            all = Collections.unmodifiableSet(union);
-            allSlotGrants = all;
-        }
-        return all;
+        return ALL_SLOT_GRANTS;
     }
-
-    private static volatile Set<SlotGrant> allSlotGrants;
 
     public static int raceCount() {
         return RACES.size();

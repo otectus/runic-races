@@ -16,7 +16,7 @@
 
 ## Signature Moments
 
-Theatrical, never spammy. A Feline cheats death with **Nine Lives**. A Reaper rises at its own grave. The six drakes each **breathe their element** — fire, frost, drowning tide, shattering earth, the thunderbolt, and a gale that hurls foes skyward. Faeries weave a **glamour** that blesses allies and curses enemies in one breath. Every ability carries its own sound, particles, screen cue, and family-tinted HUD.
+Theatrical, never spammy. A Feline cheats death with **Nine Lives**. A Reaper rises safely at its own grave. The six drakes each **breathe their element** — fire, frost, drowning tide, shattering earth, the thunderbolt, and a gale that hurls foes skyward. Faeries weave a **glamour** that blesses themselves and curses nearby foes in one breath. Every ability carries its own sound, particles, accessibility-friendly screen cue, and unified non-overlapping family-tinted HUD.
 
 ## Strengths *and* Weaknesses
 
@@ -28,12 +28,12 @@ Every race has its own **height**, clustered by family so a party reads at a gla
 
 ## Deep Mod Integration *(all optional)*
 
-- **Ars Nouveau / Iron's Spellbooks** — per-race mana, spell cost, and spell damage
-- **Curios** — family accessory slots (Elven necklace, Dwarven belt, Faeborne ring, Undead charm)
-- **Apotheosis** — luck modifiers • **Pehkui** — per-race scaling • **Feathers** — stamina-gated mobility
+- **Ars Nouveau / Iron's Spellbooks** — per-race mana, spell cost, and spell damage (never double-stacked with generic magic passives)
+- **Curios** — family accessory slots (Elven necklace, Dwarven belt, Faeborne ring, Undead charm; safe occupied-slot handling & Accessories compat)
+- **Apotheosis** — single-source luck modifiers • **Pehkui** — per-race scaling with jump/fall compensation • **Feathers** — stamina-gated mobility
 
 Absent mods are silently skipped — Runic Races runs great standalone.
 
 ---
 
-**Requires Origins Forge.** Minecraft 1.20.1 • Forge • Version **1.7.6**.
+**Requires Origins Forge (`1.20.1-1.10.0.9+`).** Minecraft 1.20.1 • Forge • Network Protocol 5 • Version **1.7.6**.

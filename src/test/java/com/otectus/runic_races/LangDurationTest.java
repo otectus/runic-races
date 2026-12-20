@@ -85,7 +85,8 @@ class LangDurationTest {
             Set<Integer> effectDurations = new HashSet<>();
             Set<Integer> resourceMaxes = new HashSet<>();
             walk(root, obj -> {
-                if ("origins:apply_effect".equals(typeOf(obj))) {
+                String type = typeOf(obj);
+                if ("origins:apply_effect".equals(type)) {
                     JsonElement effect = obj.get("effect");
                     if (effect != null && effect.isJsonObject() && effect.getAsJsonObject().has("duration")) {
                         effectDurations.add(effect.getAsJsonObject().get("duration").getAsInt());
@@ -97,7 +98,39 @@ class LangDurationTest {
                         }
                     }
                 }
-                if ("origins:resource".equals(typeOf(obj)) && obj.has("max")) {
+                if ("runic_races:afflict_hostiles".equals(type) || "runic_races:buff_allies".equals(type)) {
+                    JsonElement effects = obj.get("effects");
+                    if (effects != null && effects.isJsonArray()) {
+                        for (JsonElement e : effects.getAsJsonArray()) {
+                            if (e.isJsonObject() && e.getAsJsonObject().has("duration_ticks")) {
+                                effectDurations.add(e.getAsJsonObject().get("duration_ticks").getAsInt());
+                            }
+                        }
+                    }
+                    if (obj.has("set_on_fire_seconds")) {
+                        effectDurations.add(obj.get("set_on_fire_seconds").getAsInt() * 20);
+                    }
+                }
+                if ("runic_races:tremor_ping".equals(type) || "runic_races:glow_hostiles".equals(type)
+                        || "runic_races:place_trap".equals(type) || "runic_races:checked_place_trap".equals(type)
+                        || "runic_races:summon_minion".equals(type) || "runic_races:checked_summon_minion".equals(type)
+                        || "runic_races:racial_ability".equals(type)) {
+                    if (obj.has("duration_ticks")) {
+                        effectDurations.add(obj.get("duration_ticks").getAsInt());
+                    }
+                    if ("runic_races:racial_ability".equals(type) && obj.has("parameters") && obj.get("parameters").isJsonObject()) {
+                        JsonObject params = obj.getAsJsonObject("parameters");
+                        for (String key : List.of("effect_ticks", "stationary_ticks", "recency_ticks", "windup", "interval")) {
+                            if (params.has(key) && params.get(key).isJsonPrimitive()) {
+                                effectDurations.add((int) Math.round(params.get(key).getAsDouble()));
+                            }
+                        }
+                    }
+                }
+                if ("runic_races:cone_breath".equals(type) && obj.has("fire_seconds")) {
+                    effectDurations.add(obj.get("fire_seconds").getAsInt() * 20);
+                }
+                if ("origins:resource".equals(type) && obj.has("max")) {
                     resourceMaxes.add(obj.get("max").getAsInt());
                 }
             });

@@ -79,6 +79,10 @@ public class RRCommands {
         }
         sb.append("Owned state: race-state players=").append(RaceStateTracker.trackedCount())
                 .append(", race memos=").append(RaceHelper.serverMemoCount())
+                .append(", ability sessions=").append(com.otectus.runic_races.ability.AbilityService.sessionCount())
+                .append(", active wards=").append(com.otectus.runic_races.ability.AbilityService.wardCount())
+                .append(", legacy cooldown players=").append(com.otectus.runic_races.ability.LegacyCooldownLedger.trackedCount())
+                .append(", pending breaks=").append(com.otectus.runic_races.ability.AbilityEvents.pendingBreakCount())
                 .append(", proc debounce players=").append(com.otectus.runic_races.presentation.ProcDebounce.trackedCount())
                 .append(", flap guards=").append(com.otectus.runic_races.flight.FlightServerHandler.trackedCount())
                 .append(", queued beats=").append(com.otectus.runic_races.presentation.PresentationScheduler.queuedBeats())
@@ -204,6 +208,8 @@ public class RRCommands {
         StringBuilder report = new StringBuilder("§6[RunicRaces Validate]§r\n");
         int passed = 0;
         int failed = 0;
+        List<String> warnings = new ArrayList<>();
+
         for (RaceDefinition race : RaceRegistry.allRaces()) {
             List<String> problems = new ArrayList<>();
             ResourceLocation originId = new ResourceLocation(RunicRacesMod.MOD_ID, race.name());
@@ -214,12 +220,17 @@ public class RRCommands {
             } else {
                 // Preferred source of truth: the power list on the registry entry itself.
                 List<ResourceLocation> powerIds = new ArrayList<>();
+                java.util.Set<ResourceLocation> uniquePowerIds = new java.util.LinkedHashSet<>();
                 int inlinePowers = 0;
                 for (HolderSet<ConfiguredPower<?, ?>> set : origin.getPowers()) {
                     for (Holder<ConfiguredPower<?, ?>> holder : set) {
                         Optional<ResourceKey<ConfiguredPower<?, ?>>> key = holder.unwrapKey();
                         if (key.isPresent()) {
-                            powerIds.add(key.get().location());
+                            ResourceLocation loc = key.get().location();
+                            powerIds.add(loc);
+                            if (!uniquePowerIds.add(loc)) {
+                                problems.add("duplicate power holder " + loc);
+                            }
                         } else {
                             inlinePowers++; // direct/inline holder — present by construction
                         }
@@ -234,6 +245,29 @@ public class RRCommands {
                         problems.add("dangling power " + powerId + " (not in Apoli power registry)");
                     }
                 }
+                // Verify the primary active bundle has a bound cooldown_timer and expected active child factory.
+                if (!powerIds.isEmpty()) {
+                    ResourceLocation activeBundle = powerIds.get(0);
+                    ResourceLocation timerId = new ResourceLocation(activeBundle.getNamespace(),
+                            activeBundle.getPath() + "_cooldown_timer");
+                    ResourceLocation activeChildId = new ResourceLocation(activeBundle.getNamespace(),
+                            activeBundle.getPath() + "_active_ability");
+                    if (!powers.containsKey(timerId)) {
+                        problems.add("missing bound cooldown resource " + timerId);
+                    }
+                    ConfiguredPower<?, ?> activeChild = powers.get(activeChildId);
+                    if (activeChild == null) {
+                        problems.add("missing bound active child " + activeChildId);
+                    } else {
+                        boolean isExpansion = com.otectus.runic_races.ability.AbilityKind.forRace(race.name()).isPresent();
+                        boolean hasRacialAbility = activeChild.getConfiguration() instanceof com.otectus.runic_races.ability.AbilityTuning;
+                        if (isExpansion && !hasRacialAbility) {
+                            problems.add("expected runic_races:racial_ability factory on " + activeChildId);
+                        } else if (!isExpansion && hasRacialAbility) {
+                            problems.add("unexpected runic_races:racial_ability factory on A-path " + activeChildId);
+                        }
+                    }
+                }
             }
 
             if (problems.isEmpty()) {
@@ -246,9 +280,22 @@ public class RRCommands {
             }
         }
 
+        // Check for optional cross-pack additions inside runic_races:race layer as informational warnings.
+        for (ResourceLocation id : origins.keySet()) {
+            if (RunicRacesMod.MOD_ID.equals(id.getNamespace())) {
+                String path = id.getPath();
+                if (!path.startsWith("family_") && RaceRegistry.get(path).isEmpty()) {
+                    warnings.add("additional origin in runic_races namespace not in RaceRegistry: " + id);
+                }
+            }
+        }
+
         report.append("§7Totals: ").append(passed).append(" passed, ")
                 .append(failed).append(" failed, ")
                 .append(RaceRegistry.raceCount()).append(" races checked.");
+        for (String warning : warnings) {
+            report.append("\n§e⚠ ").append(warning).append("§r");
+        }
 
         // Resource-gating posture: fail-open with the backing mod absent means every
         // mana/stamina gate reads infinite — costs are free. Ops should see that here,

@@ -2,9 +2,9 @@
 """Author all ten Minecraft-scale wing atlases without filtered legacy crops.
 
 The box UVs below match WingModel.createLayer. Individual feather, membrane,
-structural bone, and gossamer layers use their own pixel art. Expansion art
-imports build_sheet to keep its wings on the same atlas after regeneration.
-Legacy *_base.png and drake_wings.png remain untouched.
+structural bone, and gossamer layers use their own pixel art. This script is the
+sole writer for all ten wing atlases. Legacy *_base.png and drake_wings.png
+remain untouched.
 
 Run: python tools/generate_wings.py [--output-root PATH] [--preview PATH]
 """

@@ -17,12 +17,21 @@ public final class RRMetrics {
         COOLDOWN_DELTA_PACKETS("cooldown delta packets"),
         COOLDOWN_DELTA_ENTRIES("cooldown delta entries"),
         COOLDOWN_FULL_SYNCS("full power-container syncs from RR decay"),
+        DELTA_RECIPIENTS("cooldown delta packet recipients"),
+        DELTA_BYTES("cooldown delta approximate payload bytes"),
+        SNAPSHOT_PACKETS("ability snapshot packets sent"),
+        SNAPSHOT_BYTES("ability snapshot approximate payload bytes"),
         PARTICLE_EMISSIONS("shaped particle emissions"),
         PARTICLE_POINTS("shaped particle points"),
         PARTICLE_PACKETS("particle packets to recipients"),
         BEATS_SCHEDULED("delayed presentation beats scheduled"),
         BEATS_DELIVERED("delayed presentation beats delivered"),
+        BEATS_DROPPED("delayed presentation beats dropped by ceiling"),
+        CANDIDATES_SCANNED("ability target candidates scanned"),
+        LOS_RAYCASTS("ability line-of-sight raycasts"),
+        CANCELLATIONS("ability target/support/control cancellations"),
         INTEGRATION_SYNCS("integration player syncs"),
+        RESIZE_RETRIES("Pehkui pending resize retries"),
         MODIFIER_WRITES("RR modifier add/remove operations");
 
         private final String label;

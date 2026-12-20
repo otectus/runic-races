@@ -20,9 +20,11 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Synchronization boundary for Runic Races cooldown decay ({@code runic_races:cooldown_decay}).
@@ -45,7 +47,7 @@ public final class CooldownSync {
 
     private static final class Pending {
         final LivingEntity entity;
-        final List<ResourceKey<ConfiguredPower<?, ?>>> resources = new ArrayList<>(2);
+        final Set<ResourceKey<ConfiguredPower<?, ?>>> resources = new LinkedHashSet<>(4);
 
         Pending(LivingEntity entity) {
             this.entity = entity;
@@ -72,9 +74,7 @@ public final class CooldownSync {
             pending = new Pending(entity);
             PENDING.put(entity.getId(), pending);
         }
-        if (!pending.resources.contains(key.get())) {
-            pending.resources.add(key.get());
-        }
+        pending.resources.add(key.get());
     }
 
     /**
@@ -119,9 +119,29 @@ public final class CooldownSync {
                     ((ConfiguredPower) holder.value()).serialize(container)));
         }
         if (entries.isEmpty()) return;
-        NetworkHandler.sendToTrackingAndSelf(entity, new S2CPowerDataPacket(entity.getId(), entries));
-        RRMetrics.add(RRMetrics.Counter.COOLDOWN_DELTA_PACKETS);
-        RRMetrics.add(RRMetrics.Counter.COOLDOWN_DELTA_ENTRIES, entries.size());
+        int recipients = 1;
+        if (entity.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            var chunkSource = serverLevel.getChunkSource();
+            // Estimate tracking audience (self + players tracking chunk); exact delivery uses TRACKING_ENTITY_AND_SELF.
+            int tracking = (int) serverLevel.players().stream()
+                    .filter(p -> p != entity && p.distanceToSqr(entity) <= 64.0 * 64.0)
+                    .count();
+            recipients = (entity instanceof net.minecraft.server.level.ServerPlayer ? 1 : 0) + tracking;
+        }
+        // Split overlarge batches to decoder MAX_ENTRIES (RR-026 #3).
+        for (int offset = 0; offset < entries.size(); offset += S2CPowerDataPacket.MAX_ENTRIES) {
+            int end = Math.min(entries.size(), offset + S2CPowerDataPacket.MAX_ENTRIES);
+            List<S2CPowerDataPacket.Entry> slice = entries.subList(offset, end);
+            NetworkHandler.sendToTrackingAndSelf(entity, new S2CPowerDataPacket(entity.getId(), slice));
+            RRMetrics.add(RRMetrics.Counter.COOLDOWN_DELTA_PACKETS);
+            RRMetrics.add(RRMetrics.Counter.COOLDOWN_DELTA_ENTRIES, slice.size());
+            RRMetrics.add(RRMetrics.Counter.DELTA_RECIPIENTS, Math.max(1, recipients));
+            long estBytes = 8L;
+            for (S2CPowerDataPacket.Entry entry : slice) {
+                estBytes += entry.power().toString().length() + 16L;
+            }
+            RRMetrics.add(RRMetrics.Counter.DELTA_BYTES, estBytes * Math.max(1, recipients));
+        }
     }
 
     public static int pendingCount() {

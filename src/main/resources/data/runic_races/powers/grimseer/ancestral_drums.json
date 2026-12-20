@@ -9,7 +9,7 @@
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,
@@ -47,28 +47,13 @@
       "compare_to": 0
     },
     "entity_action": {
-      "type": "origins:if_else",
-      "condition": {
-        "type": "origins:or",
-        "conditions": [
-          {
-            "type": "runic_races:resource_available",
-            "resource": "mana",
-            "inverted": true
-          },
-          {
-            "type": "runic_races:has_mana",
-            "amount": 25
-          }
-        ]
-      },
-      "if_action": {
+      "type": "runic_races:paid_cast",
+      "resource": "mana",
+      "amount": 25,
+      "cooldown_resource": "runic_races:grimseer/ancestral_drums_cooldown_timer",
+      "success_action": {
         "type": "origins:and",
         "actions": [
-          {
-            "type": "runic_races:consume_mana",
-            "amount": 25
-          },
           {
             "type": "runic_races:clear_effects_by_category",
             "category": "harmful"
@@ -122,7 +107,7 @@
           }
         ]
       },
-      "else_action": {
+      "denial_action": {
         "type": "runic_races:show_banner",
         "translation_key": "message.runic_races.ability.no_mana",
         "color": "red",

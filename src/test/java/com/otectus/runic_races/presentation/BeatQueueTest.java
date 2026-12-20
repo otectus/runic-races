@@ -5,13 +5,13 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Locks in the delivery contract of the presentation beat queue: delays clamp
- * to [1, 100], beats fire on their exact tick in scheduling order, and
- * cancellation drops only the cancelled owner's beats.
+ * Locks in the delivery contract and RR-027 ceilings of the presentation beat queue:
+ * delays clamp to [1, 100], beats fire on their exact tick in scheduling order,
+ * cancellation drops only the cancelled owner's beats, per-owner (64) and global (2048)
+ * ceilings hold under flood, and duplicate low-priority cosmetics coalesce before dropping.
  */
 class BeatQueueTest {
 
@@ -65,16 +65,17 @@ class BeatQueueTest {
         queue.schedule(BOB, 2, "bob");
         queue.cancel(ALICE);
         assertEquals(1, queue.size());
+        assertEquals(0, queue.sizeForOwner(ALICE));
         queue.tick();
         assertEquals(List.of("bob"), queue.tick());
     }
 
     @Test
     void burstDeliveryKeepsOrderAndSurvivors() {
-        BeatQueue<String> queue = new BeatQueue<>();
-        // Interleave due and pending beats so compaction must slide survivors past gaps.
+        // Exercise large compaction with explicit high limits so order preservation is verified independently of ceiling.
+        BeatQueue<String> queue = new BeatQueue<>(10_000, 20_000);
         for (int i = 0; i < 10_000; i++) {
-            queue.schedule(i % 2 == 0 ? ALICE : BOB, i % 3 == 0 ? 2 : 1, "beat" + i);
+            assertTrue(queue.schedule(i % 2 == 0 ? ALICE : BOB, i % 3 == 0 ? 2 : 1, "beat" + i));
         }
         List<String> first = queue.tick();
         assertEquals(10_000 - 3_334, first.size());
@@ -89,6 +90,47 @@ class BeatQueueTest {
             assertTrue(Integer.parseInt(second.get(i).substring(4)) > previous, "same-tick order preserved");
         }
         assertEquals(0, queue.size());
+    }
+
+    @Test
+    void enforcesPerOwnerCeilingAndCoalescesDuplicates() {
+        BeatQueue<String> queue = new BeatQueue<>();
+        for (int i = 0; i < BeatQueue.MAX_PER_OWNER; i++) {
+            assertTrue(queue.schedule(ALICE, 5, "a-" + i, "k-" + i));
+        }
+        assertEquals(BeatQueue.MAX_PER_OWNER, queue.sizeForOwner(ALICE));
+
+        // Unique key beyond ceiling is rejected.
+        assertFalse(queue.schedule(ALICE, 5, "overflow", "k-overflow"));
+        assertEquals(BeatQueue.MAX_PER_OWNER, queue.sizeForOwner(ALICE));
+
+        // Matching coalesce key replaces existing entry without growing queue.
+        assertTrue(queue.schedule(ALICE, 5, "updated-0", "k-0"));
+        assertEquals(BeatQueue.MAX_PER_OWNER, queue.sizeForOwner(ALICE));
+
+        // Another owner still has their own budget.
+        assertTrue(queue.schedule(BOB, 5, "bob-0", "k-0"));
+        assertEquals(1, queue.sizeForOwner(BOB));
+    }
+
+    @Test
+    void enforcesGlobalCeilingUnderMultiOwnerFlood() {
+        BeatQueue<String> queue = new BeatQueue<>();
+        int accepted = 0;
+        for (int ownerIdx = 0; ownerIdx < 50; ownerIdx++) {
+            UUID owner = new UUID(0, 100 + ownerIdx);
+            for (int b = 0; b < BeatQueue.MAX_PER_OWNER; b++) {
+                if (queue.schedule(owner, 10, "p-" + ownerIdx + "-" + b, "k-" + b)) {
+                    accepted++;
+                }
+            }
+        }
+        assertEquals(BeatQueue.MAX_GLOBAL, accepted);
+        assertEquals(BeatQueue.MAX_GLOBAL, queue.size());
+        // Expiring empties cleanly and restores capacity.
+        for (int t = 0; t < 10; t++) queue.tick();
+        assertEquals(0, queue.size());
+        assertTrue(queue.schedule(ALICE, 1, "after-drain"));
     }
 
     @Test
@@ -122,6 +164,7 @@ class BeatQueueTest {
         queue.schedule(BOB, 50, "b");
         queue.clear();
         assertEquals(0, queue.size());
+        assertEquals(0, queue.sizeForOwner(ALICE));
         assertTrue(queue.tick().isEmpty());
     }
 }

@@ -4,6 +4,7 @@ import com.otectus.runic_races.RunicRacesMod;
 import com.otectus.runic_races.client.particle.RunicParticle;
 import com.otectus.runic_races.client.render.WingModel;
 import com.otectus.runic_races.client.render.WingRenderLayer;
+import com.otectus.runic_races.config.RRClientConfig;
 import com.otectus.runic_races.registry.ModEntities;
 import com.otectus.runic_races.registry.ModParticles;
 import net.minecraft.client.model.PlayerModel;
@@ -16,8 +17,10 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
@@ -25,9 +28,22 @@ import net.minecraftforge.event.AddPackFindersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 @Mod.EventBusSubscriber(modid = RunicRacesMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class ClientEvents {
+
+    @SubscribeEvent
+    public static void onConfigLoading(ModConfigEvent.Loading event) {
+        RRClientConfig.applyPendingMigration(event.getConfig());
+    }
+
+    @SubscribeEvent
+    public static void onRegisterClientReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((ResourceManagerReloadListener) rm -> {
+            RacialCooldownOverlay.onResourceReload();
+        });
+    }
 
     @SubscribeEvent
     public static void onAddPackFinders(AddPackFindersEvent event) {
@@ -45,17 +61,13 @@ public class ClientEvents {
 
     @SubscribeEvent
     public static void onRegisterOverlays(RegisterGuiOverlaysEvent event) {
+        // Unified composite HUD (cooldown slots + status lines + state runes) — RR-014.
         event.registerAbove(
                 VanillaGuiOverlay.HOTBAR.id(),
                 "racial_cooldowns",
                 new RacialCooldownOverlay()
         );
-        event.registerAbove(
-                VanillaGuiOverlay.HOTBAR.id(),
-                "racial_state_runes",
-                new StateRuneOverlay()
-        );
-        RunicRacesMod.LOGGER.info("[RunicRaces] Registered racial HUD overlays (cooldowns + state runes)");
+        RunicRacesMod.LOGGER.info("[RunicRaces] Registered unified racial HUD overlay (cooldowns + status + state runes)");
     }
 
     @SubscribeEvent
@@ -96,7 +108,6 @@ public class ClientEvents {
 
     @SubscribeEvent
     public static void onRegisterEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        // Grave Servant reuses the vanilla zombie renderer — purpose-built art can swap in later.
         event.registerEntityRenderer(ModEntities.GRAVE_SERVANT.get(), ZombieRenderer::new);
     }
 

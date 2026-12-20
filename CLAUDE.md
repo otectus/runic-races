@@ -3,7 +3,7 @@
 ## Quick Reference
 - **Mod ID**: `runic_races`
 - **Package**: `com.otectus.runic_races`
-- **Version**: 1.7.5
+- **Version**: 1.7.6
 - **MC**: 1.20.1 | **Forge**: 47.2.0 | **Java**: 17
 - **Mappings**: Official
 
@@ -51,11 +51,14 @@ The 73 origins, 192 power JSONs, 2 origin layers, the 64 icon textures, and `en_
 are emitted by static generator scripts (NOT wired into Gradle — the committed JSON is
 hand-written-equivalent and authoritative):
 - `tools/generate_races.py` — origins/powers/layers + `tools/race_lang.json`; its `PRESENT_SIG`
-  map swaps banner/sound/particle actions for `signature_presentation` on converted actives
-- `tools/generate_icons.py` — downscales per-race art (path via `RR_ART_DIR`, default `~/Notes/Runic Races/`) to `textures/item/`
-- `tools/generate_ability_icons.py` — exports the painted masters in `tools/art/ability/` as 64×64 HUD icons and builds the optional 16×16 Pixel Abilities pack
-- `tools/build_lang.py` — merges race_lang + notification copy into `en_us.json`
-- `tools/generate_wings.py` — paints the 64×64 articulated wing sheets from the base art
+  map swaps banner/sound/particle actions for `signature_presentation` on converted actives; `--check` is bidirectional (rejects stray files)
+- `tools/validate_races.py` — comprehensive offline/JAR validator (`--strict`, `--self-test`, `--jar`), works under `python3 -OB`
+- `tools/audit_release.py` — release JAR & manifest/refmap/duplicate-entry auditor writing `build/release-audit.json`
+- `tools/generate_icons.py` — read-only `--check` for the 37 original portraits (protects `heritage_orb.png`); `--import-originals` preflights external masters
+- `tools/generate_expansion_art.py` — sole writer of the 27 expansion/heritage portraits+models and 10 heritage ability icon pairs (64px + 16px)
+- `tools/generate_ability_icons.py` — exports the 60 painted masters in `tools/art/ability/` as 64×64 HUD icons and builds the optional 16×16 Pixel Abilities pack
+- `tools/build_lang.py` — strict duplicate-key & overlap-checked merge of `ui_lang.json` + `race_lang.json` into `en_us.json`
+- `tools/generate_wings.py` — sole writer of all 10 64×64 articulated wing sheets from the base art
   (`pixie_wings_base.png`, `wyvern_wings_base.png`, `drake_wings.png` are the hand-made sources)
 - `tools/generate_particles.py` — emits the custom particle sprite frames (`textures/particle/`)
 - `tools/generate_overlays.py` — screen-cue overlay textures (`textures/gui/overlay/`)
@@ -69,17 +72,33 @@ Decay steps use `runic_races:cooldown_decay` (`resource`/`change` fields, like `
 `network/CooldownSync` sends the changed value instead of the whole power container);
 activation keeps `origins:change_resource` so a cast still fully syncs.
 
-## Server transport & state (1.7.2)
+## Server transport, ownership & state (1.7.2–1.7.6)
+- Identity transitions: `AbilityService.reconcileIdentity(ServerPlayer)` is the single authoritative
+  server-thread transition path for all 64 races; clears casts, owned wards, queued beats, reveals,
+  trails, pending mining buckets, Reaper/Valen state, and situational modifiers atomically.
+- Durable cooldowns: J-path persists under `runic_races:expansion_cooldowns`; A-path persists under
+  `runic_races:legacy_cooldowns` (`ability/LegacyCooldownLedger`). Both pause offline and tick online.
+- Pure Apoli-free helpers for JUnit coverage: `ability/TuningValidation`, `power/PowerModifierUuids`,
+  and `client/RacialHudLayout`.
+- BeatQueue ceilings (1.7.6): 64 beats per owner, 2,048 globally, coalescing duplicate low-priority
+  cosmetics before dropping (`RRMetrics.Counter.BEATS_DROPPED`); cleared on datapack reload.
 - Race-state flags: power-driven flags go through `RaceStateTracker.setContribution` (per-power
   source, OR-aggregated in `FlagAggregate`); single-writer flags use `setFlag`. One packet per
   player per tick; notifications fire from the net change.
 - Per-point particle loops use `presentation/ParticleBatch` (one packet per nearby player, same
   32-block per-point visibility); single `sendParticles` bursts stay vanilla.
 - Protocol 5 appended `S2CPowerDataPacket` and `S2CParticleBatchPacket`; `network.*` server
-  config toggles fall back to the old transport. `/runicraces diagnostics` shows counters and
-  per-player map sizes.
-- Integrations: adapters load once per JVM; `IntegrationManager.isIntegrationActive` reads the
-  live config toggle (`isIntegrationLoaded` = present at all; a loaded adapter is always synced).
+  config toggles fall back to the old transport. `CooldownSync` splits overlarge batches to
+  `MAX_ENTRIES` (64). `/runicraces diagnostics` shows all counters and per-player map sizes.
+- Integrations: adapters preflight reflected APIs before mutating registries, isolate `LinkageError`
+  without catching fatal JVM errors, and support per-adapter retries (`IntegrationManager.syncSingleAdapter`).
+  `ShellCasting` fails Chelon's *Shellfast* closed if a present spell mod cannot enforce suspension.
+  `ApotheosisIntegration` defaults to `0.0` optional delta on the 4 passive-Luck races unless
+  `integration.apotheosisAdditivePassiveLuck = true`. `IronsSpellsIntegration` avoids double-scaling
+  generic `magic`/`indirectMagic` spells on races with `magic_bonus`.
+- Paid casts & action wrappers (1.7.6): `runic_races:paid_cast` (transactional debit),
+  `runic_races:safe_velocity`, `runic_races:checked_place_trap`, `runic_races:checked_summon_minion`,
+  plus `"sunlight"` predicate on `runic_races:racial_environment` and `#runic_races:cold_iron` tag.
 - Pehkui physics (1.7.3): `race_scale` → BASE (original roster), `race_body_size` → WIDTH/HEIGHT (1.7.0
   races), `race_jump` → JUMP_HEIGHT (launch compensation from `ScaleCompensation.jumpMultiplier`, solved on
   the discrete jump integration; server toggle `movement.smallRaceJumpCompensation`), plus a FALLING modifier
@@ -97,7 +116,7 @@ activation keeps `origins:change_resource` so a cast still fully syncs.
   `client/particle/RunicParticle` (registration common-side; providers client-only; physical
   matter — DRIP/LEAF/SHADE/CHIP/SHARD — is world-lit, magic is emissive; FOXFIRE flickers
   and flares before dying, STREAK is a fast short-lived dash)
-- `registry/ModSounds.java` + `assets/runic_races/sounds.json` — 29 sound events that
+- `registry/ModSounds.java` + `assets/runic_races/sounds.json` — 30 sound events that
   curate vanilla `.ogg`s via `"type": "event"`; bespoke audio can drop in without code changes.
   Every event needs a `subtitles.runic_races.*` key in `en_us.json` (`ParticleAssetTest` enforces)
 - `SignatureEntry` Sfx/Vfx specs hold `Supplier`s so DeferredRegister objects can be referenced
@@ -165,4 +184,4 @@ Pick one VFX path per ability — never both `origins:spawn_particles` AND `exec
 
 The 17 new actives call `SignatureRegistry` from the server ability service. `tools/expansion_content.py` emits their tuning into the three visible power bundles. Runtime code reads those configurations; do not add a second per-race TOML tuning table. Cooldown debt alone is persisted in the owned expansion compound. Fields, anchors, preparations, arrows and wards must retain generation/owner validation and bounded lifetimes.
 
-Run `python tools/generate_races.py --check`, `python tools/build_lang.py --check`, `./gradlew test build`, and `./gradlew runGameTestServer`. The GameTest source set is excluded from the release jar. Use `/runicraces validate` and `/runicraces diagnostics` to verify datapack and runtime behavior (see [Commands](docs/COMMANDS.md)).
+Run `python3 -OB tools/validate_races.py --strict`, `python3 -OB tools/validate_races.py --self-test`, `python3 -B tools/generate_races.py --check`, `python3 -B tools/build_lang.py --check`, `python3 -B tools/generate_icons.py --check`, `./gradlew test build runGameTestServer`, and `python3 -OB tools/audit_release.py build/libs/runic_races-1.7.6.jar`. The GameTest source set is excluded from the release jar. Use `/runicraces validate` and `/runicraces diagnostics` to verify datapack and runtime behavior (see [Commands](docs/COMMANDS.md)).

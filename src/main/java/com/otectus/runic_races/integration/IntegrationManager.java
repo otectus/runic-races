@@ -1,7 +1,6 @@
 package com.otectus.runic_races.integration;
 
 import com.otectus.runic_races.RunicRacesMod;
-import com.otectus.runic_races.common.state.RaceStateTracker;
 import com.otectus.runic_races.config.RRServerConfig;
 import com.otectus.runic_races.diagnostics.RRMetrics;
 import com.otectus.runic_races.util.RaceHelper;
@@ -15,8 +14,10 @@ import net.minecraftforge.fml.ModList;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -24,37 +25,19 @@ import java.util.function.Supplier;
  * Manages optional mod integrations using reflection-based loading.
  * Integration classes that reference mod-specific types are only loaded
  * when their target mod is present, preventing NoClassDefFoundError.
- *
- * Two lifetimes are kept apart:
- * <ul>
- *   <li><b>JVM</b> — an adapter is constructed and {@link ModIntegration#init() initialized}
- *       once per present mod, whatever its toggle says, so its listeners and any
- *       third-party registry entries are never registered twice.</li>
- *   <li><b>Server session / config generation</b> — whether an integration is
- *       <em>active</em> is read live from {@code runic_races-server.toml}. A second world in
- *       the same client, or a config edit on a running server, therefore takes effect, and
- *       a disabled adapter still runs {@code syncPlayer} to remove the state it owns.</li>
- * </ul>
  */
 public class IntegrationManager {
 
     private static final String LAST_SYNCED_RACE = "runic_races:last_synced_race";
+    private static final String RESIZE_PENDING = "runic_races:resize_pending";
+    private static final String CURIOS_RETRY = "runic_races:curios_slot_retry";
 
-    /**
-     * @param enabled  whether the integration is active under the live server config
-     * @param settings every server setting the adapter applies, as one string; a change on config reload re-syncs players
-     */
     private record Adapter(ModIntegration integration, BooleanSupplier enabled, Supplier<String> settings) {}
 
     private static final List<Adapter> adapters = new ArrayList<>();
-    /** Settings the online players were last synchronized against, per adapter. */
     private static final Map<String, String> syncedSettings = new HashMap<>();
-    /**
-     * Adapters whose mod is present but binary-incompatible with the API we compiled against
-     * (a {@link LinkageError}, e.g. a compat layer reporting a mod id it only partly emulates).
-     * They are skipped for the rest of the JVM instead of crashing every player tick.
-     */
-    private static final java.util.Set<String> incompatible = new java.util.HashSet<>();
+    private static final Set<String> incompatible = new HashSet<>();
+    private static final Map<String, String> incompatibleReasons = new HashMap<>();
     private static boolean registered = false;
 
     /** Common setup runs on dedicated servers and clients; no SERVER config may be read here. */
@@ -63,8 +46,14 @@ public class IntegrationManager {
         try {
             Class.forName("com.otectus.runic_races.integration.pehkui.PehkuiIntegration")
                     .getMethod("registerScaleTypes").invoke(null);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Could not register racial Pehkui scale types", e);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            if (cause instanceof Error && !(cause instanceof LinkageError)) {
+                throw (Error) cause;
+            }
+            markIncompatible("Pehkui", "common scale registration failed: " + cause.getMessage(), cause);
+        } catch (Exception | LinkageError e) {
+            markIncompatible("Pehkui", "common scale registration failed: " + e.getMessage(), e);
         }
     }
 
@@ -89,10 +78,10 @@ public class IntegrationManager {
 
             tryLoad("apotheosis", "Apotheosis",
                     "com.otectus.runic_races.integration.apotheosis.ApotheosisIntegration",
-                    () -> RRServerConfig.APOTHEOSIS_INTEGRATION.get());
+                    () -> RRServerConfig.APOTHEOSIS_INTEGRATION.get(),
+                    () -> "apotheosis=" + RRServerConfig.APOTHEOSIS_INTEGRATION.get()
+                            + " additiveLuck=" + RRServerConfig.APOTHEOSIS_ADDITIVE_PASSIVE_LUCK.get());
 
-            // Loaded adapters are always synced, so a disabled Pehkui still removes its owned scales and keeps
-            // retrying a blocked return to normal size; the movement toggle is part of its reload signature.
             tryLoad("pehkui", "Pehkui",
                     "com.otectus.runic_races.integration.pehkui.PehkuiIntegration",
                     () -> RRServerConfig.PEHKUI_INTEGRATION.get(),
@@ -109,12 +98,13 @@ public class IntegrationManager {
         syncedSettings.clear();
         int active = 0;
         for (Adapter adapter : adapters) {
-            boolean enabled = adapter.enabled().getAsBoolean();
+            boolean enabled = !incompatible.contains(adapter.integration().getName())
+                    && adapter.enabled().getAsBoolean();
             syncedSettings.put(adapter.integration().getName(), adapter.settings().get());
             if (enabled) {
                 active++;
             } else {
-                RunicRacesMod.LOGGER.info("[RunicRaces] {} integration disabled by config", adapter.integration().getName());
+                RunicRacesMod.LOGGER.info("[RunicRaces] {} integration disabled or incompatible", adapter.integration().getName());
             }
         }
         RunicRacesMod.LOGGER.info("[RunicRaces] {} integrations active ({} adapters loaded)", active, adapters.size());
@@ -122,11 +112,6 @@ public class IntegrationManager {
         logMissingGatingMods();
     }
 
-    /**
-     * Server config changed on a running server. Only integrations whose settings actually
-     * changed (a toggle, or Pehkui's jump compensation) are re-synchronized, so an unrelated
-     * edit (a particle density) no longer re-applies every integration to every online player.
-     */
     public static void onServerConfigReloaded(MinecraftServer server) {
         if (!registered) return;
         List<ModIntegration> changed = new ArrayList<>();
@@ -147,12 +132,6 @@ public class IntegrationManager {
         }
     }
 
-    /**
-     * Warn the pack author when a known resource-gating mod (Iron's Spellbooks, Feather's)
-     * is absent so they notice degraded-but-silent behavior. Message severity is chosen
-     * based on the {@code failClosed} posture: WARN when fail-open (surprise power swings),
-     * INFO when fail-closed (predictable — just informational).
-     */
     private static void logMissingGatingMods() {
         List<String> missing = new ArrayList<>();
         if (!ModList.get().isLoaded("irons_spellbooks")) missing.add("Iron's Spellbooks (mana gating)");
@@ -161,7 +140,7 @@ public class IntegrationManager {
         if (missing.isEmpty()) return;
 
         boolean failClosed = RRServerConfig.FAIL_CLOSED_WHEN_RESOURCE_MOD_MISSING.get();
-        String posture = failClosed ? "failClosed=true → gated powers disabled" : "failClosed=false → gated powers FREE";
+        String posture = failClosed ? "failClosed=true -> gated powers disabled" : "failClosed=false -> gated powers FREE";
 
         if (failClosed) {
             RunicRacesMod.LOGGER.info("[RunicRaces] Resource gating mods not present ({}): {}",
@@ -183,37 +162,42 @@ public class IntegrationManager {
             RunicRacesMod.debug("[RunicRaces] {} not present, skipping integration", modName);
             return;
         }
+        if (incompatible.contains(modName)) {
+            RunicRacesMod.debug("[RunicRaces] {} already marked incompatible, skipping load", modName);
+            return;
+        }
         try {
             Class<?> clazz = Class.forName(className);
             ModIntegration integration = (ModIntegration) clazz.getDeclaredConstructor().newInstance();
             integration.init();
+            // Publish adapter only after init() succeeds.
             adapters.add(new Adapter(integration, configEnabled, settings));
             RunicRacesMod.LOGGER.info("[RunicRaces] {} integration loaded successfully", modName);
         } catch (Exception | LinkageError e) {
-            RunicRacesMod.LOGGER.error("[RunicRaces] Failed to load {} integration", modName, e);
+            markIncompatible(modName, "init failed: " + e.getMessage(), e);
         }
     }
 
-    /** Adapters for present mods, including ones their config toggle currently disables. */
+    private static void markIncompatible(String modName, String reason, Throwable cause) {
+        if (incompatible.add(modName)) {
+            incompatibleReasons.put(modName, reason);
+            RunicRacesMod.LOGGER.error("[RunicRaces] {} integration disabled ({})", modName, reason, cause);
+        }
+    }
+
     public static List<ModIntegration> getLoadedIntegrations() {
         List<ModIntegration> loaded = new ArrayList<>(adapters.size());
         for (Adapter adapter : adapters) loaded.add(adapter.integration());
         return loaded;
     }
 
-    /** Whether an adapter for this display name exists at all, enabled by config or not. */
     public static boolean isIntegrationLoaded(String name) {
         for (Adapter adapter : adapters) {
-            if (adapter.integration().getName().equals(name)) return true;
+            if (adapter.integration().getName().equals(name)) return !incompatible.contains(name);
         }
         return false;
     }
 
-    /**
-     * Whether the integration with this display name is loaded and enabled by the current
-     * server config. "Present on the classpath" is not the same question: callers that
-     * change gameplay need to know what is actually in effect.
-     */
     public static boolean isIntegrationActive(String name) {
         for (Adapter adapter : adapters) {
             if (adapter.integration().getName().equals(name)) {
@@ -221,6 +205,14 @@ public class IntegrationManager {
             }
         }
         return false;
+    }
+
+    public static boolean isIntegrationIncompatible(String name) {
+        return incompatible.contains(name);
+    }
+
+    public static String getIncompatibleReason(String name) {
+        return incompatibleReasons.get(name);
     }
 
     public static void syncPlayer(ServerPlayer player) {
@@ -232,17 +224,32 @@ public class IntegrationManager {
         player.getPersistentData().putString(LAST_SYNCED_RACE, raceId);
     }
 
+    /** Reconcile a single named adapter (e.g. Pehkui pending resize retry without replaying every adapter). */
+    public static void syncSingleAdapter(String name, ServerPlayer player) {
+        for (Adapter adapter : adapters) {
+            if (adapter.integration().getName().equals(name)) {
+                syncOne(adapter.integration(), player);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Authoritative edge reconciliation called immediately when an identity transition is detected
+     * on the server thread (RR-005), rather than waiting up to 20 ticks for polling.
+     */
+    public static void onIdentityTransition(ServerPlayer player) {
+        syncPlayer(player);
+    }
+
     private static void syncOne(ModIntegration integration, ServerPlayer player) {
         if (incompatible.contains(integration.getName())) return;
         try {
             integration.syncPlayer(player);
             RRMetrics.add(RRMetrics.Counter.INTEGRATION_SYNCS);
         } catch (LinkageError e) {
-            // An optional mod's API is missing a member we call. Disable the adapter once,
-            // loudly, rather than letting the Error escape the player tick and stop the server.
-            incompatible.add(integration.getName());
-            RunicRacesMod.LOGGER.error("[RunicRaces] {} integration disabled: the installed {} is not API-compatible "
-                    + "with this Runic Races build", integration.getName(), integration.getName(), e);
+            markIncompatible(integration.getName(),
+                    "API-incompatible installed mod: " + e.getMessage(), e);
         } catch (Exception e) {
             RunicRacesMod.LOGGER.error("[RunicRaces] Failed to sync {} for {}: {}",
                     integration.getName(), player.getGameProfile().getName(), e.getMessage());
@@ -281,27 +288,33 @@ public class IntegrationManager {
                 return;
             }
 
-            // Compare against the last synced id without the intermediate Optional.map allocation;
-            // the race lookup itself is memoized per-tick in RaceHelper.
             net.minecraft.resources.ResourceLocation raceId = RaceHelper.getRaceId(player).orElse(null);
             String currentRace = raceId == null ? "" : raceId.toString();
             String lastSyncedRace = player.getPersistentData().getString(LAST_SYNCED_RACE);
-            boolean resizePending = player.getPersistentData().getBoolean("runic_races:resize_pending");
-            // Only a Pehkui that is gone entirely abandons a pending resize; a disabled adapter
-            // still retries the return to normal size.
+            boolean resizePending = player.getPersistentData().getBoolean(RESIZE_PENDING);
+            boolean curiosPending = player.getPersistentData().getInt(CURIOS_RETRY) > 0;
+
             if (resizePending && !isIntegrationLoaded("Pehkui")) {
-                player.getPersistentData().remove("runic_races:resize_pending");
+                player.getPersistentData().remove(RESIZE_PENDING);
                 resizePending = false;
             }
+            if (curiosPending && !isIntegrationLoaded("Curios")) {
+                player.getPersistentData().remove(CURIOS_RETRY);
+                curiosPending = false;
+            }
+
             if (!currentRace.equals(lastSyncedRace)) {
-                // The race changed under the player — stale state flags belong to the old
-                // race, so drop them before the integrations re-apply.
-                RaceStateTracker.clear(player);
+                // RaceStateTracker.clear is owned solely by AbilityService.reconcileIdentity (RR-005).
                 syncPlayer(player);
-            } else if (resizePending) {
-                // A resize retry is not a race change: preserve live HUD flags and
-                // avoid replaying state-entry notifications each second near a wall.
-                syncPlayer(player);
+            } else {
+                // Retry only the specific pending adapter instead of replaying every integration (RR-024).
+                if (resizePending) {
+                    RRMetrics.add(RRMetrics.Counter.RESIZE_RETRIES);
+                    syncSingleAdapter("Pehkui", player);
+                }
+                if (curiosPending) {
+                    syncSingleAdapter("Curios", player);
+                }
             }
         }
     }

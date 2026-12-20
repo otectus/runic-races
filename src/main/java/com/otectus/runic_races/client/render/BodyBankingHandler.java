@@ -33,6 +33,8 @@ public class BodyBankingHandler {
     public static void onRenderLiving(RenderLivingEvent.Pre<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> event) {
         if (!(event.getEntity() instanceof AbstractClientPlayer player)) return;
         if (!player.isFallFlying()) return;
+        // Shared eligibility check: do not bank when wearing vanilla Elytra or flying via a foreign layer (RR-016).
+        if (!com.otectus.runic_races.flight.FlightConfig.hasActiveRacialWings(player)) return;
 
         // Only apply to players with non-cosmetic wings
         boolean hasFlightWings = RaceHelper.getRaceName(player)

@@ -19,12 +19,12 @@ public class RRCommonConfig {
 
         builder.comment("Origins layer compatibility").push("origins");
         DISABLE_DEFAULT_ORIGIN_LAYER = builder
-                .comment("When true (default), the vanilla origins:origin layer is force-disabled so players only see the",
-                        "Runic Races Family and Race screens. Origin add-ons that register into the default layer will be hidden.",
-                        "Set false to let other Origins mods coexist — their origins reappear as the standard Origins screen",
-                        "alongside Family/Race. A server-start warning names any origin this setting is hiding.",
-                        "(Built-in datapack toggle; applies to newly created worlds — existing worlds can be",
-                        "switched with /datapack enable|disable or the runic_races_coexistence example datapack.)")
+                .comment("When true (default), the built-in runic_races_clean_two_layer datapack is marked required,",
+                        "hiding the vanilla origins:origin layer so players only see the Runic Races Heritage and Race screens.",
+                        "Origin add-ons that register into the default layer will be hidden, and a server-start warning names them.",
+                        "Set false to let other Origins mods coexist (and for existing worlds, after setting false, run",
+                        "/datapack disable \"runic_races_clean_two_layer\"). To add custom races into Runic Races families,",
+                        "see examples/datapacks/runic_races_extra_races/ and docs/PACK_AUTHORS.md.")
                 .define("disableDefaultOriginLayer", true);
         builder.pop();
 

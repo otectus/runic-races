@@ -45,6 +45,13 @@ public class IronsSpellsIntegration implements ModIntegration {
             String race = RaceHelper.getRaceName(caster).orElse(null);
             if (race == null) return;
 
+            // Guard against double-application when a spell damage source uses vanilla "magic" or
+            // "indirectMagic" message IDs that the race's Apoli magic_bonus modifier already scales (RR-020).
+            String msgId = event.getSpellDamageSource().getMsgId();
+            if (("magic".equals(msgId) || "indirectMagic".equals(msgId)) && hasGenericMagicBonus(race)) {
+                return;
+            }
+
             float multiplier = getDamageMultiplier(race);
             if (multiplier != 1.0f) {
                 event.setAmount(event.getAmount() * multiplier);
@@ -53,6 +60,14 @@ public class IronsSpellsIntegration implements ModIntegration {
             // Gracefully handle API changes or unexpected nulls
             RunicRacesMod.debug("[RunicRaces] Could not process SpellDamageEvent: {}", e.getMessage());
         }
+    }
+
+    private static boolean hasGenericMagicBonus(String race) {
+        return switch (race) {
+            case "magi", "high_elf", "blood_elf", "kitsune", "demon", "runic_one",
+                 "moon_elf", "nymph", "wraith", "reaper", "grimseer", "mirecap" -> true;
+            default -> false;
+        };
     }
 
     /**

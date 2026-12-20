@@ -21,15 +21,8 @@
     "entity_action": {
       "type": "origins:if_else",
       "condition": {
-        "type": "origins:and",
-        "conditions": [
-          {
-            "type": "origins:exposed_to_sun"
-          },
-          {
-            "type": "origins:daytime"
-          }
-        ]
+        "type": "runic_races:racial_environment",
+        "predicate": "sunlight"
       },
       "if_action": {
         "type": "origins:heal",

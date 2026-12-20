@@ -1,6 +1,12 @@
 package com.otectus.runic_races.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.config.ModConfig;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 /**
  * Client-only configuration for the Runic Races HUD and presentation layer.
@@ -22,11 +28,16 @@ public class RRClientConfig {
     public static final ForgeConfigSpec.EnumValue<HudAnchor> HUD_ANCHOR;
     public static final ForgeConfigSpec.IntValue HUD_OFFSET_X;
     public static final ForgeConfigSpec.IntValue HUD_OFFSET_Y;
+    public static final ForgeConfigSpec.IntValue HUD_SAFE_MARGIN_TOP;
+    public static final ForgeConfigSpec.IntValue HUD_SAFE_MARGIN_BOTTOM;
+    public static final ForgeConfigSpec.IntValue HUD_SAFE_MARGIN_LEFT;
+    public static final ForgeConfigSpec.IntValue HUD_SAFE_MARGIN_RIGHT;
     public static final ForgeConfigSpec.DoubleValue HUD_SCALE;
     public static final ForgeConfigSpec.DoubleValue HUD_OPACITY;
     public static final ForgeConfigSpec.BooleanValue HUD_MINIMAL_MODE;
     public static final ForgeConfigSpec.BooleanValue HUD_SHOW_NAMES;
     public static final ForgeConfigSpec.BooleanValue HUD_READY_GLOW;
+    public static final ForgeConfigSpec.BooleanValue HUD_READY_SOUND;
     public static final ForgeConfigSpec.BooleanValue AMBIENT_STATE_PARTICLES;
     public static final ForgeConfigSpec.BooleanValue SCREEN_CUES_ENABLED;
     public static final ForgeConfigSpec.BooleanValue STATE_RUNE_PULSE;
@@ -40,6 +51,10 @@ public class RRClientConfig {
     public static final ForgeConfigSpec.BooleanValue CAMERA_SHAKE_ENABLED;
     public static final ForgeConfigSpec.DoubleValue SCREEN_CUE_INTENSITY;
     public static final ForgeConfigSpec.BooleanValue HEAVY_EFFECTS_ENABLED;
+
+    private static volatile boolean pendingMigrateReadySoundSilent = false;
+    private static final Pattern READY_GLOW_FALSE = Pattern.compile("(?m)^\\s*readyGlow\\s*=\\s*false\\s*(#.*)?$");
+    private static final Pattern READY_SOUND_KEY = Pattern.compile("(?m)^\\s*readySound\\s*=");
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -63,6 +78,22 @@ public class RRClientConfig {
                 .comment("Vertical offset from the anchor, in pixels.")
                 .defineInRange("offsetY", 0, -400, 400);
 
+        HUD_SAFE_MARGIN_TOP = builder
+                .comment("Optional extra safe margin along the top screen edge (in pixels) for mod HUD bars.")
+                .defineInRange("safeMarginTop", 0, 0, 200);
+
+        HUD_SAFE_MARGIN_BOTTOM = builder
+                .comment("Optional extra safe margin along the bottom screen edge (in pixels) for mod HUD bars.")
+                .defineInRange("safeMarginBottom", 0, 0, 200);
+
+        HUD_SAFE_MARGIN_LEFT = builder
+                .comment("Optional extra safe margin along the left screen edge (in pixels) for mod HUD bars.")
+                .defineInRange("safeMarginLeft", 0, 0, 200);
+
+        HUD_SAFE_MARGIN_RIGHT = builder
+                .comment("Optional extra safe margin along the right screen edge (in pixels) for mod HUD bars.")
+                .defineInRange("safeMarginRight", 0, 0, 200);
+
         HUD_SCALE = builder
                 .comment("Uniform scale multiplier for the HUD (1.0 = default).")
                 .defineInRange("scale", 1.0, 0.5, 3.0);
@@ -72,7 +103,7 @@ public class RRClientConfig {
                 .defineInRange("opacity", 1.0, 0.0, 1.0);
 
         HUD_MINIMAL_MODE = builder
-                .comment("Minimal mode: hide key-hint microtext and ability names; icons only.")
+                .comment("Minimal mode: hide key-hint microtext and ability names while keeping the cooldown clock-wipe mask and remaining seconds.")
                 .define("minimalMode", false);
 
         HUD_SHOW_NAMES = builder
@@ -80,8 +111,12 @@ public class RRClientConfig {
                 .define("showNames", false);
 
         HUD_READY_GLOW = builder
-                .comment("Pulse icon alpha when an ability is ready and draw a spark on the cooldown→ready transition.")
+                .comment("Pulse icon alpha when ready and draw a brief white flash on the cooldown->ready transition (visual only; audio uses hud.readySound).")
                 .define("readyGlow", true);
+
+        HUD_READY_SOUND = builder
+                .comment("Play the family-pitched ready chime when an ability finishes cooling down (independent of hud.readyGlow).")
+                .define("readySound", true);
 
         builder.pop();
 
@@ -122,15 +157,15 @@ public class RRClientConfig {
                 .comment("Allow signature moments to shake the camera. Disable for motion sensitivity.")
                 .define("cameraShake", true);
         SCREEN_CUE_INTENSITY = builder
-                .comment("Intensity multiplier for screen-overlay cues and camera shake (0.0 = invisible, 1.0 = full).")
+                .comment("Intensity multiplier for screen-overlay cues, camera shake, and FOV effects (0.0 = off, 1.0 = full).")
                 .defineInRange("screenCueIntensity", 1.0, 0.0, 1.0);
         HEAVY_EFFECTS_ENABLED = builder
                 .comment("Render the extra client-side flourish on mythic moments (revival spirals, dense signature bursts).",
                         "Core gameplay-readable VFX always render; this only gates the theatrical extras.")
                 .define("heavyEffects", true);
         SIMPLE_CUES = builder
-                .comment("Draw screen cues as flat color rectangles instead of the textured radial",
-                        "vignettes / rime / heat-haze overlays. Accessibility / low-distraction option.")
+                .comment("Draw screen cues as restrained flat edge indicators instead of textured radial",
+                        "vignettes / rime / heat-haze overlays or large screen bursts. Accessibility / low-distraction option.")
                 .define("simpleCues", false);
         FOV_EFFECTS_ENABLED = builder
                 .comment("Allow signature moments to nudge the field of view (breath push-out, impact punch-in).",
@@ -139,6 +174,41 @@ public class RRClientConfig {
         builder.pop();
 
         SPEC = builder.build();
+    }
+
+    /**
+     * Pure migration predicate (RR-014): returns true iff an existing config explicitly disabled
+     * {@code readyGlow} before {@code readySound} existed, so silence is preserved on upgrade.
+     */
+    public static boolean shouldMigrateReadySoundSilent(String rawToml) {
+        if (rawToml == null || rawToml.isEmpty()) return false;
+        return READY_GLOW_FALSE.matcher(rawToml).find() && !READY_SOUND_KEY.matcher(rawToml).find();
+    }
+
+    /**
+     * Inspects an existing client config file before Forge corrects/populates defaults so that
+     * {@code readyGlow = false} without {@code readySound} migrates to {@code readySound = false}.
+     */
+    public static void detectLegacyReadySoundSilent(Path configDir) {
+        if (configDir == null) return;
+        Path file = configDir.resolve("runic_races").resolve("runic_races-client.toml");
+        if (!Files.isRegularFile(file)) return;
+        try {
+            String raw = Files.readString(file, StandardCharsets.UTF_8);
+            pendingMigrateReadySoundSilent = shouldMigrateReadySoundSilent(raw);
+        } catch (Exception ignored) {
+            pendingMigrateReadySoundSilent = false;
+        }
+    }
+
+    /** Applies the one-time legacy readySound migration once Forge loads the client config. */
+    public static void applyPendingMigration(ModConfig config) {
+        if (config == null || config.getSpec() != SPEC) return;
+        if (pendingMigrateReadySoundSilent) {
+            pendingMigrateReadySoundSilent = false;
+            HUD_READY_SOUND.set(false);
+            HUD_READY_SOUND.save();
+        }
     }
 
     private RRClientConfig() {}

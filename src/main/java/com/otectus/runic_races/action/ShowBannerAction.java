@@ -29,7 +29,7 @@ import java.util.Optional;
  * <pre>
  * {
  *   "type": "runic_races:show_banner",
- *   "translation_key": "message.runic_races.changeling.shadowmeld",
+ *   "translation_key": "message.runic_races.changeling.mirror_shift",
  *   "args": [],
  *   "color": "light_purple",
  *   "bold": true

@@ -2,7 +2,7 @@
 """
 Runic Races data generator.
 
-Emits static Origins/Apoli JSON (origins, powers, layers) for the 37-race / 7-family
+Emits static Origins/Apoli JSON (origins, powers, layers) for the 64-race / 9-family
 roster into src/main/resources, plus a race_lang.json fragment consumed by the en_us
 merge step. This is an authoring aid only — it is NOT wired into the Gradle build; the
 committed JSON it produces is the authoritative, hand-written-equivalent data.
@@ -70,6 +70,32 @@ def place_trap(ticks, kind=None):
         o["kind"] = kind
     return o
 
+def checked_place_trap(ticks, kind="web", success_action=None, denial_action=None):
+    o = {"type": "runic_races:checked_place_trap", "duration_ticks": ticks, "kind": kind}
+    if success_action is not None:
+        o["success_action"] = success_action
+    if denial_action is not None:
+        o["denial_action"] = denial_action
+    return o
+
+def checked_summon_minion(entity, count, dur, radius=2.5, success_action=None, denial_action=None):
+    o = {"type": "runic_races:checked_summon_minion", "entity": entity, "count": count,
+         "duration_ticks": dur, "radius": radius, "success_action": success_action}
+    if denial_action is not None:
+        o["denial_action"] = denial_action
+    return o
+
+def safe_velocity(success_action, denial_action=None):
+    o = {"type": "runic_races:safe_velocity", "success_action": success_action}
+    if denial_action is not None:
+        o["denial_action"] = denial_action
+    return o
+
+def paid_cast(resource, amount, cooldown_resource, success_action, denial_action):
+    return {"type": "runic_races:paid_cast", "resource": resource, "amount": amount,
+            "cooldown_resource": cooldown_resource, "success_action": success_action,
+            "denial_action": denial_action}
+
 def clear_cat(cat):
     return {"type": "runic_races:clear_effects_by_category", "category": cat}
 
@@ -120,7 +146,7 @@ def cooldown_subpowers(resource_id, cd, step=10):
     # Activation keeps origins:change_resource (see active_power), so casts still hydrate fully.
     timer = {"type": "origins:resource", "min": 0, "max": cd, "start_value": 0,
              "hud_render": {"should_render": False,
-                            "sprite_location": "origins:textures/gui/community/spade.png", "bar_index": 2},
+                            "sprite_location": "origins:textures/gui/resource_bar.png", "bar_index": 2},
              "min_action": None, "max_action": None}
     decay = {"type": "origins:action_over_time", "interval": step,
              "entity_action": {"type": "origins:if_else",
@@ -130,11 +156,30 @@ def cooldown_subpowers(resource_id, cd, step=10):
                                              "change": -step}}}
     return timer, decay
 
-def active_power(race, file, cd, actions, name, desc, extra_conditions=None, resource="mana"):
+def active_power(race, file, cd, actions, name, desc, cost=None, require_movement=False, wrapper=None):
     rid = "%s:%s/%s_cooldown_timer" % (NS, race, file)
     timer, decay = cooldown_subpowers(rid, cd)
     full = list(actions) + [{"type": "origins:change_resource", "resource": rid, "change": cd}]
     condition = {"type": "origins:resource", "resource": rid, "comparison": "==", "compare_to": 0}
+
+    body = {"type": "origins:and", "actions": full}
+    if wrapper is not None:
+        body = wrapper(body)
+    if cost is not None:
+        resource, amount = cost
+        if resource == "stamina":
+            denial = {"type": "runic_races:show_banner",
+                      "translation_key": "message.runic_races.ability.no_stamina_ability",
+                      "color": "red", "bold": True}
+        else:
+            denial = {"type": "runic_races:show_banner",
+                      "translation_key": "message.runic_races.ability.no_mana",
+                      "color": "red", "bold": True,
+                      **({"learning_hint": "message.runic_races.learning.arcane_overflow_mana"}
+                         if race == "magi" else {})}
+        body = paid_cast(resource, amount, rid, body, denial)
+    if require_movement:
+        body = safe_velocity(body)
 
     # Apoli's active_self defaults to an internal one-tick cooldown and stamps it when
     # the power is gained. These powers already have an explicit resource cooldown;
@@ -142,25 +187,7 @@ def active_power(race, file, cd, actions, name, desc, extra_conditions=None, res
     active = {"type": "origins:active_self", "cooldown": 0,
               "key": {"key": "key.origins.primary_active", "continuous": False},
               "condition": condition,
-              "entity_action": {"type": "origins:and", "actions": full}}
-    if extra_conditions:
-        if resource == "stamina":
-            else_action = {"type": "runic_races:show_banner",
-                           "translation_key": "message.runic_races.ability.no_stamina_ability",
-                           "color": "red", "bold": True}
-        else:
-            else_action = {"type": "runic_races:show_banner",
-                           "translation_key": "message.runic_races.ability.no_mana",
-                           "color": "red", "bold": True,
-                           **({"learning_hint": "message.runic_races.learning.arcane_overflow_mana"}
-                              if race == "magi" else {})}
-        active["entity_action"] = {
-            "type": "origins:if_else",
-            "condition": {"type": "origins:or", "conditions": [
-                {"type": "runic_races:resource_available", "resource": resource, "inverted": True},
-                *extra_conditions]},
-            "if_action": active["entity_action"],
-            "else_action": else_action}
+              "entity_action": body}
     LANG["power.%s.%s.%s.name" % (NS, race, file)] = name
     LANG["power.%s.%s.%s.description" % (NS, race, file)] = desc
     # No "subpowers" index key: Apoli's origins:multiple treats EVERY key it does not reserve
@@ -195,10 +222,14 @@ def imm(effect):
 def night_vision():
     return {"type": "origins:night_vision", "strength": 1.0}
 
+def dmg_taken_fire(value):
+    return {"type": "origins:modify_damage_taken",
+            "damage_condition": {"type": "origins:fire"},
+            "modifier": {"operation": "multiply_total_multiplicative", "value": value}}
+
 def fire_immunity():
-    # Negate all fire/lava damage via the verified modify_damage_taken path
-    # (avoids relying on a fire_immunity power type that may not exist in this Apoli build).
-    return dmg_taken_type(["inFire", "onFire", "lava", "hotFloor"], -1.0)
+    # Negate all DamageTypeTags.IS_FIRE (fire, lava, magma, fireball) via verified origins:fire.
+    return dmg_taken_fire(-1.0)
 
 def magic_bonus(value):
     return {"type": "origins:modify_damage_dealt",
@@ -251,12 +282,11 @@ def resource_holder(resource_id, cd):
     # a bare cooldown resource + decay (Java reads/sets it). Used by feline nine lives.
     return cooldown_subpowers(resource_id, cd)
 
-# damage conditions / states
-SUN_COND = {"type": "origins:and", "conditions": [
-    {"type": "origins:exposed_to_sun"}, {"type": "origins:daytime"}]}
+# damage conditions / states (RR-017: shared direct-sunlight and night predicates)
+SUN_COND = {"type": "runic_races:racial_environment", "predicate": "sunlight"}
+NIGHT_COND = {"type": "runic_races:racial_environment", "predicate": "night"}
 WATER_COND = {"type": "origins:submerged_in", "fluid": "minecraft:water"}
 NO_SKY_COND = {"type": "origins:exposed_to_sky", "inverted": True}
-FIRE_NAMES = ["inFire", "onFire", "lava", "hotFloor"]
 COLD_NAMES = ["freeze"]
 HOLY_NAMES = ["magic", "indirectMagic"]
 
@@ -271,9 +301,8 @@ def dmg_taken_type(names, value):
             "modifier": {"operation": "multiply_total_multiplicative", "value": value}}
 
 def sun_dot(dps=1.0):
-    # exposed_to_sun already implies daytime; keep the condition minimal.
     return {"type": "origins:damage_over_time", "interval": 20, "damage": dps, "damage_easy": dps,
-            "damage_type": "minecraft:on_fire", "condition": {"type": "origins:exposed_to_sun"}}
+            "damage_type": "minecraft:on_fire", "condition": SUN_COND}
 
 def exhaustion(value):
     return {"type": "origins:modify_exhaustion",
@@ -416,10 +445,10 @@ emit("primian", "human", 100, 1,
                              [sound("minecraft:entity.player.levelup", 0.7, 1.4)],
                              [particles("totem_of_undying", 30, 0.5), particles("happy_villager", 15, 0.2)]),
                    "Stroke of Fortune",
-                   "Fortune surges: Luck II for 10s, Absorption I and Speed I for 8s. 100-second cooldown.")),
+                   "Fortune surges: gain Luck II for 10s, Absorption I for 8s, and Speed I for 8s. 100-second cooldown.")),
      ("boundless_adaptability",
       bundle("primian", "boundless_adaptability", "Boundless Adaptability",
-             "+1 heart, +1 Luck, +5% movement speed. You adapt to your surroundings, gaining brief speed as you explore new places.",
+             "+2 HP (+1 heart), +1 Luck, and +5% movement speed. You adapt to new surroundings, gaining a brief speed boost as you explore.",
              [("health", health(2.0, "Primian Vitality")), ("luck", luck(1.0, "Primian Fortune")),
               ("speed", speed(0.05, "Primian Swiftness"))])),
      ("jack_of_all_trades",
@@ -436,53 +465,54 @@ emit("celeron", "human", 101, 1,
                              [sound("minecraft:entity.player.attack.sweep", 0.5, 1.4)],
                              [particles("cloud", 20, 0.2), particles("crit", 12, 0.3)]),
                    "Messenger's Dash",
-                   "Dash forward with Speed III for 4s. 25-second cooldown.")),
+                   "Dash forward (requires being unmounted and awake) and gain Speed III for 4s. 25-second cooldown.",
+                   require_movement=True)),
      ("fleet_and_sure",
       bundle("celeron", "fleet_and_sure", "Fleet & Sure",
              "+12% movement speed and +10% attack speed. The road never tires you.",
              [("speed", speed(0.12, "Celeron Speed")), ("attack_speed", atk_spd(0.10, "Celeron Quickness"))])),
      ("featherweight_frame",
       bundle("celeron", "featherweight_frame", "Featherweight Frame",
-             "-2 hearts and you are knocked back further than most.",
+             "-4 HP (-2 hearts) and +30% knockback taken.",
              [("health", health(-4.0, "Featherweight Health"))])))
 
 emit("magi", "human", 102, 2,
      "Humans birthed from raw magic — Primian descendants who survived lethal arcane overexposure; magic flows where blood should.",
      ("arcane_overflow",
       active_power("magi", "arcane_overflow", 900,
-                   [consume_mana(30), eff("strength", 160, 1),
+                   [eff("strength", 160, 1),
                     afflict(6, [("weakness", 120, 1), ("glowing", 120, 0)])]
                    + present("magi", "arcane_overflow", "light_purple", "Arcane energy floods out!",
                              [sound("minecraft:block.amethyst_block.chime", 0.7, 1.2),
                               sound("minecraft:entity.illusioner.cast_spell", 0.5, 1.0)],
                              [particles("enchant", 40, 0.4, 2.0, 1.0, 2.0), particles("witch", 18, 0.2, 1.5, 1.0, 1.5)]),
                    "Arcane Overflow",
-                   "Release an arcane nova: enemies within 6 blocks are Weakened and revealed while you gain Strength. Spends 30 mana if Iron's Spellbooks is present. 45-second cooldown.",
-                   extra_conditions=[{"type": "runic_races:has_mana", "amount": 30}])),
+                   "Release an arcane nova: gain Strength II for 8s while hostiles within 6 blocks in sight receive Weakness II and Glowing I for 6s. Costs 30 Mana when Iron's Spellbooks is present (free if absent). 45-second cooldown.",
+                   cost=("mana", 30))),
      ("woven_of_magic",
       bundle("magi", "woven_of_magic", "Woven of Magic",
              "+15% magic damage. Your body is suffused with arcane power.",
              [("magic", magic_bonus(0.15))])),
      ("volatile_vessel",
       bundle("magi", "volatile_vessel", "Volatile Vessel",
-             "-2 hearts and +20% physical damage taken. A frail magical frame.",
+             "-4 HP (-2 hearts) and +20% ordinary physical and projectile damage taken (magical damage is unaffected).",
              [("health", health(-4.0, "Volatile Health")),
-              ("phys", dmg_taken_type(["player", "mob", "arrow"], 0.20))])))
+              ("phys", racial_traits({"physical_extra": 0.20}))])))
 
 emit("valen", "human", 103, 2,
      "Valiant, honorable humans of unbending strength — the immovable rock that corners a foe — living in equilibrium with nature.",
      ("unbreakable_stand",
       active_power("valen", "unbreakable_stand", 1200,
-                   [eff("resistance", 120, 2), eff("absorption", 120, 1), eff("slowness", 120, 0)]
+                   [eff("resistance", 160, 2), eff("absorption", 160, 1), eff("slowness", 160, 0)]
                    + present("valen", "unbreakable_stand", "gold", "You stand immovable!",
                              [sound("minecraft:entity.iron_golem.attack", 0.6, 0.9),
                               sound("minecraft:block.anvil.land", 0.4, 1.2)],
                              [particles("crit", 30, 0.2), particles("enchanted_hit", 12, 0.2)]),
                    "Unbreakable Stand",
-                   "Plant yourself: Resistance III, Absorption II, and Slowness I for 6s. 60-second cooldown.")),
+                   "Plant yourself: gain Resistance III, Absorption II, and Slowness I for 8s. 60-second cooldown.")),
      ("fortitude",
       bundle("valen", "fortitude", "Fortitude",
-             "+2 hearts, +2 armor, knockback resistance, +10% melee damage, and a sprinting shoulder-check that staggers the first foe you strike.",
+             "+4 HP (+2 hearts), +2 armor, +40% knockback resistance, +10% melee damage, and your first landed sprinting melee hit per sprint staggers the foe with extra knockback.",
              [("health", health(4.0, "Valen Fortitude")), ("armor", armor(2.0, "Valen Armor")),
               ("kb", kb_resist(0.4, "Valen Stability")), ("melee", atk_dmg(0.10, "Valen Strength"))])),
      ("stalwart_not_swift",
@@ -505,16 +535,16 @@ emit("high_elf", "elven", 200, 2,
                              [sound("minecraft:block.amethyst_block.chime", 0.7, 1.4)],
                              [particles("enchant", 35, 0.3, 1.0, 1.2, 1.0)]),
                    "Arcane Reflex",
-                   "Snap up an arcane shield: Absorption II and Resistance I for 5s, weakening nearby foes. 40-second cooldown.")),
+                   "Snap up an arcane shield: gain Absorption II and Resistance I for 5s, while hostiles within 4 blocks in sight receive Weakness I for 3s. 40-second cooldown.")),
      ("arcane_mastery",
       bundle("high_elf", "arcane_mastery", "Arcane Mastery",
              "+15% magic damage and night vision. Centuries of study made manifest.",
              [("magic", magic_bonus(0.15)), ("night_vision", night_vision())])),
      ("fragile_grace",
       bundle("high_elf", "fragile_grace", "Fragile Grace",
-             "-2 hearts and +15% physical damage taken. Grace bought with fragility.",
+             "-4 HP (-2 hearts) and +15% ordinary physical and projectile damage taken (magical damage is unaffected).",
              [("health", health(-4.0, "Fragile Health")),
-              ("phys", dmg_taken_type(["player", "mob", "arrow", "trident", "thrown", "sting", "mob_projectile"], 0.15))])))
+              ("phys", racial_traits({"physical_extra": 0.15}))])))
 
 emit("dark_elf", "elven", 201, 2,
      "Secretive masters of shadow and intrigue from moonless caverns; assassins who answer betrayal without mercy.",
@@ -525,16 +555,16 @@ emit("dark_elf", "elven", 201, 2,
                              [sound("minecraft:entity.illusioner.mirror_move", 0.6, 0.8)],
                              [particles("smoke", 22, 0.1), particles("squid_ink", 10, 0.05)]),
                    "Shadowmeld",
-                   "Vanish into shadow: Invisibility and Speed II for 6s. 45-second cooldown.")),
+                   "Vanish into shadow: gain Invisibility I and Speed II for 6s. 45-second cooldown.")),
      ("children_of_darkness",
       bundle("dark_elf", "children_of_darkness", "Children of Darkness",
-             "Night vision, +10% movement speed, and your strikes hit harder in the dark of night — but falter under the open daytime sky.",
+             "Night vision, +10% movement speed, and melee attack damage scales from -5% by day to +10% at night under open sky.",
              [("night_vision", night_vision()), ("speed", speed(0.10, "Shadow Step")),
               ("night_power", scaling("dark_elf", "children_of_darkness", "generic.attack_damage", -0.05, 0.10,
                                       require_sky=True))])),
      ("sunlight_sensitivity",
       bundle("dark_elf", "sunlight_sensitivity", "Sunlight Sensitivity",
-             "-1 heart and you are sluggish and weaker under direct daylight.",
+             "-2 HP (-1 heart), and in direct sunlight (uncovered head, open sky, clear daylight) move 10% slower and deal 10% less melee damage.",
              [("health", health(-2.0, "Sun-Averse Health")),
               ("sun_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.10,
                                      "Sunlight Sluggishness", SUN_COND)),
@@ -552,21 +582,21 @@ emit("moon_elf", "elven", 202, 2,
                               sound("minecraft:entity.allay.ambient_with_item", 0.4, 1.0)],
                              [particles("end_rod", 35, 0.15, 0.8, 1.2, 0.8), particles("snowflake", 12, 0.1)]),
                    "Moonlit Veil",
-                   "Draw a veil of moonlight: Invisibility, Slow Falling, and Regeneration for several seconds, healing you. 50-second cooldown.")),
+                   "Draw a veil of moonlight: gain Invisibility I for 6s, Slow Falling I for 10s, Regeneration I for 5s, and heal 4 HP. 50-second cooldown.")),
      ("tidecallers_grace",
       bundle("moon_elf", "tidecallers_grace", "Tidecaller's Grace",
-             "Breathe on land and underwater, see in the dark, and recover half a heart every five seconds at night.",
+             "Breathe on land and underwater, see in the dark, and heal 1 HP every 5s during actual nighttime in cycling natural dimensions.",
              [("water_breathing", amphibious_breathing()),
               ("night_vision", night_vision()),
               ("night_regen", {"type": "origins:action_over_time",
                                "name": "power.%s.moon_elf.tidecallers_grace.name" % NS,
                                "description": "power.%s.moon_elf.tidecallers_grace.description" % NS,
                                "interval": 100,
-                               "condition": {"type": "origins:daytime", "inverted": True},
+                               "condition": NIGHT_COND,
                                "entity_action": {"type": "origins:heal", "amount": 1.0}})])),
      ("waning_by_day",
       bundle("moon_elf", "waning_by_day", "Waning by Day",
-             "-1.5 hearts and -10% magic damage; your power wanes under the daytime sun.",
+             "-3 HP (-1.5 hearts), -10% magic damage, and -8% melee damage in direct sunlight.",
              [("health", health(-3.0, "Waning Health")), ("magic", magic_bonus(-0.10)),
               ("day_weak", cond_attr("minecraft:generic.attack_damage", "multiply_total", -0.08,
                                      "Daylight Waning", SUN_COND))])))
@@ -575,20 +605,20 @@ emit("blood_elf", "elven", 203, 2,
      "Proud elves of crimson rites and bloodcraft; relentless survivors who pay power's price in blood.",
      ("blood_frenzy",
       active_power("blood_elf", "blood_frenzy", 700,
-                   [eff("strength", 160, 1), eff("speed", 160, 0), eff("regeneration", 100, 0)]
+                   [eff("strength", 160, 0), eff("speed", 160, 0), eff("regeneration", 100, 0)]
                    + present("blood_elf", "blood_frenzy", "dark_red", "Crimson power surges!",
                              [sound("minecraft:entity.ravager.roar", 0.5, 1.6),
                               sound("minecraft:entity.warden.heartbeat", 0.6, 1.2)],
                              [particles("damage_indicator", 40, 0.2, 0.6, 1.0, 0.6), particles("crimson_spore", 15, 0.1)]),
                    "Blood Frenzy",
-                   "Burn your own vitality into power: Strength II and Speed I for 8s, Regeneration for 5s. 35-second cooldown.")),
+                   "Ignite a crimson surge: gain Strength I and Speed I for 8s, and Regeneration I for 5s. 35-second cooldown.")),
      ("bloodcraft",
       bundle("blood_elf", "bloodcraft", "Bloodcraft",
-             "+10% melee damage and +10% magic damage, and your strikes leech a fifth of the damage dealt. Blood is power.",
+             "+10% melee damage, +10% magic damage, and direct melee hits restore 20% of actual health damage dealt (before healing modifiers).",
              [("melee", atk_dmg(0.10, "Bloodcraft Strength")), ("magic", magic_bonus(0.10))])),
      ("price_of_power",
       bundle("blood_elf", "price_of_power", "Price of Power",
-             "-1.5 hearts and -30% natural healing. Power always has its price.",
+             "-3 HP (-1.5 hearts) and -30% healing received. Power always has its price.",
              [("health", health(-3.0, "Blood Price")),
               ("healing", {"type": "origins:modify_healing",
                            "modifier": {"operation": "multiply_total_multiplicative", "value": -0.30}})])))
@@ -603,17 +633,17 @@ emit("ice_elf", "elven", 204, 2,
                               sound("minecraft:block.powder_snow.break", 0.6, 1.2)],
                              [particles("runic_races:frost_mote", 40, 0.2, 2.0, 1.0, 2.0), particles("item_snowball", 12, 0.2)]),
                    "Frostbind",
-                   "Loose a frost nova: foes within 6 blocks are gripped by Slowness III. 40-second cooldown.")),
+                   "Loose a frost nova: hostiles within 6 blocks in sight receive Slowness III for 6s while you gain Speed I for 4s. 40-second cooldown.")),
      ("winters_child",
       bundle("ice_elf", "winters_child", "Winter's Child",
-             "Immune to freezing and +10% magic damage; the cold is your home.",
+             "Immune to freezing, +10% magic damage, and +6% movement speed with +5% damage in cold biomes (-6% movement speed in hot biomes).",
              [("freeze_imm", dmg_taken_type(COLD_NAMES, -1.0)), ("magic", magic_bonus(0.10)),
               ("cold_home", biome_aff("ice_elf", "winters_child", "forge:is_cold", 0.06, 0.05,
                                       "forge:is_hot", -0.06, 0.0))])),
      ("cold_blooded",
       bundle("ice_elf", "cold_blooded", "Cold-Blooded",
-             "+25% fire damage taken. Heat is your undoing.",
-             [("fire", dmg_taken_type(FIRE_NAMES + ["fireball"], 0.25))])))
+             "+25% fire and lava damage taken. Heat is your undoing.",
+             [("fire", dmg_taken_fire(0.25))])))
 
 def break_speed(value):
     return {"type": "origins:modify_break_speed",
@@ -629,15 +659,15 @@ emit("deep_one", "dwarven", 300, 1,
                              [sound("minecraft:entity.warden.heartbeat", 0.7, 0.8)],
                              [particles("crit", 30, 0.1, 1.0, 0.1, 1.0)]),
                    "Tremorsense",
-                   "Read the stone: nearby hostiles are revealed through walls. Best underground. 15-second cooldown.")),
+                   "Read the stone: reveal hostiles within 18 blocks through walls for 3s. 15-second cooldown.")),
      ("deep_dweller",
       bundle("deep_one", "deep_dweller", "Deep Dweller",
-             "Darkvision, +2 armor, immunity to Mining Fatigue, and faster mining underground.",
+             "Darkvision, +2 armor, immunity to Mining Fatigue, and +20% block break speed everywhere.",
              [("night_vision", night_vision()), ("armor", armor(2.0, "Deep Plating")),
               ("mining_fatigue_imm", imm("mining_fatigue")), ("mining", break_speed(0.20))])),
      ("sunlight_blindness",
       bundle("deep_one", "sunlight_blindness", "Sun-Dazzled",
-             "-5% speed always; under open sky you are slowed and weakened by the glare.",
+             "-5% movement speed always; in direct sunlight, move an additional 10% slower and deal 10% less melee damage.",
              [("slow", speed(-0.05, "Stocky Gait")),
               ("sun_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.10,
                                      "Surface Glare", SUN_COND)),
@@ -650,15 +680,15 @@ emit("forge_one", "dwarven", 301, 2,
       active_power("forge_one", "forge_blessing", 1000,
                    [eff("strength", 200, 0), eff("fire_resistance", 200, 0)] + sig("FORGE_BLESSING"),
                    "Forge Blessing",
-                   "Call the forge's fire into your body: Strength and Fire Resistance for 10s. 50-second cooldown.")),
+                   "Call the forge's fire into your body: gain Strength I and Fire Resistance I for 10s. 50-second cooldown.")),
      ("ironhand_smith",
       bundle("forge_one", "ironhand_smith", "Ironhand Smith",
-             "50% fire resistance, +2 armor, and +10% melee damage. Worth proven in fire.",
-             [("fire_resist", dmg_taken_type(FIRE_NAMES, -0.50)), ("armor", armor(2.0, "Smith's Plate")),
+             "50% less fire and lava damage taken, +2 armor, +10% melee damage, and crafting an enchantable item without Unbreaking has a 25% chance to imbue Unbreaking I (with a 30% roll within that for Unbreaking II; 10-minute cooldown after a proc).",
+             [("fire_resist", dmg_taken_fire(-0.50)), ("armor", armor(2.0, "Smith's Plate")),
               ("melee", atk_dmg(0.10, "Hammer Arm"))])),
      ("stone_heavy",
       bundle("forge_one", "stone_heavy", "Stone-Heavy",
-             "-10% movement speed and -10% attack speed; you flounder in deep water.",
+             "-10% movement speed and -10% attack speed; move an additional 20% slower while submerged in water.",
              [("speed", speed(-0.10, "Stone Weight")), ("attack_speed", atk_spd(-0.10, "Heavy Swing")),
               ("water_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.20,
                                        "Sinks Like Stone", WATER_COND))])))
@@ -673,18 +703,18 @@ emit("frost_one", "dwarven", 302, 2,
                               sound("minecraft:block.powder_snow.break", 0.6, 0.9)],
                              [particles("snowflake", 35, 0.2, 0.8, 1.0, 0.8), particles("item_snowball", 10, 0.1)]),
                    "Glacial Resolve",
-                   "Dig in against the cold: Resistance II and Fire Resistance for 8s. 55-second cooldown.")),
+                   "Dig in against the cold: gain Resistance II and Fire Resistance I for 8s. 55-second cooldown.")),
      ("frostborn",
       bundle("frost_one", "frostborn", "Frostborn",
-             "Immune to freezing, +2 hearts, +1 armor, and at home in the cold.",
+             "Immune to freezing, +4 HP (+2 hearts), +1 armor, and +6% movement speed with +5% damage in cold biomes (-6% movement speed in hot biomes).",
              [("freeze_imm", dmg_taken_type(COLD_NAMES, -1.0)), ("health", health(4.0, "Frost Vitality")),
               ("armor", armor(1.0, "Rimeplate")),
               ("cold_home", biome_aff("frost_one", "frostborn", "forge:is_cold", 0.06, 0.05,
                                       "forge:is_hot", -0.06, 0.0))])),
      ("forged_for_cold",
       bundle("frost_one", "forged_for_cold", "Forged for Cold",
-             "+25% fire damage taken and -5% speed. Heat unmakes you.",
-             [("fire", dmg_taken_type(FIRE_NAMES, 0.25)), ("speed", speed(-0.05, "Cold Limbs"))])))
+             "+25% fire and lava damage taken and -5% movement speed. Heat unmakes you.",
+             [("fire", dmg_taken_fire(0.25)), ("speed", speed(-0.05, "Cold Limbs"))])))
 
 emit("iron_one", "dwarven", 303, 2,
      "Stern, battle-hardened dwarves of fortress-holds; tough as forged plate, made to stand where others break.",
@@ -696,10 +726,10 @@ emit("iron_one", "dwarven", 303, 2,
                               sound("minecraft:block.anvil.place", 0.4, 1.0)],
                              [particles("crit", 30, 0.2), particles("enchanted_hit", 10, 0.2)]),
                    "Shield Wall",
-                   "Raise an unbreakable guard: Resistance III and Absorption II for 6s. 45-second cooldown.")),
+                   "Raise an unbreakable guard: gain Resistance III and Absorption II for 6s. 45-second cooldown.")),
      ("forged_to_endure",
       bundle("iron_one", "forged_to_endure", "Forged to Endure",
-             "+2 hearts, +3 armor, and strong knockback resistance.",
+             "+4 HP (+2 hearts), +3 armor, and +50% knockback resistance.",
              [("health", health(4.0, "Iron Vitality")), ("armor", armor(3.0, "Fortress Plate")),
               ("kb", kb_resist(0.5, "Immovable"))])),
      ("heavy_as_the_mountain",
@@ -717,15 +747,16 @@ emit("sky_one", "dwarven", 304, 2,
                              [sound("minecraft:entity.player.attack.sweep", 0.4, 1.5)],
                              [particles("cloud", 30, 0.2)]),
                    "Mountain Leap",
-                   "Bound high with Slow Falling and Speed for a safe landing. 20-second cooldown.")),
+                   "Bound high (requires being unmounted and awake), gaining Slow Falling I for 6s and Speed I for 4s. 20-second cooldown.",
+                   require_movement=True)),
      ("sure_footed_sentinel",
       bundle("sky_one", "sure_footed_sentinel", "Sure-Footed Sentinel",
-             "Immune to fall damage, +1 armor, and swift in the mountains.",
+             "Immune to fall damage, +1 armor, and +10% movement speed with +5% damage in mountain biomes.",
              [("no_fall", NOFALL), ("armor", armor(1.0, "Sentinel Mail")),
               ("mountain_home", biome_aff("sky_one", "sure_footed_sentinel", "forge:is_mountain", 0.10, 0.05))])),
      ("thin_air_lungs",
       bundle("sky_one", "thin_air_lungs", "Thin-Air Lungs",
-             "-1 heart; enclosed underground you are slowed and take more harm.",
+             "-2 HP (-1 heart); without open sky overhead, move 10% slower and take +10% damage.",
              [("health", health(-2.0, "Thin-Air Health")),
               ("cave_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.10,
                                       "Claustrophobia", NO_SKY_COND)),
@@ -738,15 +769,15 @@ emit("runic_one", "dwarven", 305, 3,
                    [eff("resistance", 160, 1), eff("regeneration", 160, 0), afflict(6, [("slowness", 80, 1)])]
                    + sig("RUNIC_WARD"),
                    "Rune of Warding",
-                   "Inscribe a ward of stone: Resistance and Regeneration for you while nearby foes are slowed. 60-second cooldown.")),
+                   "Inscribe a personal ward of stone: gain Resistance II and Regeneration I for 8s while hostiles within 6 blocks in sight receive Slowness II for 4s. 60-second cooldown.")),
      ("runebound",
       bundle("runic_one", "runebound", "Runebound",
-             "+10% magic damage, +2 armor, and +1 Luck for enchanting fortune.",
+             "+10% magic damage, +2 armor, +1 Luck, and crafting an enchantable item without Unbreaking has a 15% chance to imbue Unbreaking I (10-minute cooldown after a proc).",
              [("magic", magic_bonus(0.10)), ("armor", armor(2.0, "Runed Plate")),
               ("luck", luck(1.0, "Rune Fortune"))])),
      ("bound_by_tradition",
       bundle("runic_one", "bound_by_tradition", "Bound by Tradition",
-             "-2 hearts and -10% speed. A scholar, not a warrior.",
+             "-4 HP (-2 hearts) and -10% movement speed. A scholar, not a warrior.",
              [("health", health(-4.0, "Scholar's Frailty")), ("speed", speed(-0.10, "Ponderous Study"))])))
 
 # =================================================================== BESTIAL
@@ -754,24 +785,26 @@ emit("arachnid", "bestial", 400, 2,
      "Patient weavers born of silk and shadow who read the world through vibration; venomous, precise, oath-bound.",
      ("web_snare",
       active_power("arachnid", "web_snare", 700,
-                   [place_trap(1200), afflict(5, [("slowness", 120, 3)]), eff("slow_falling", 100, 0)]
+                   [checked_place_trap(1200, kind="web",
+                                       denial_action=show_banner("message.runic_races.denied.trap_partial", "yellow", bold=False)),
+                    afflict(5, [("slowness", 120, 3)]), eff("slow_falling", 100, 0)]
                    + present("arachnid", "web_snare", "white", "You cast a snaring web!",
                              [sound("minecraft:entity.spider.ambient", 0.6, 1.2),
                               sound("minecraft:block.wool.place", 0.5, 0.8)],
                              [particles("crit", 30, 0.2, 1.5, 0.8, 1.5)]),
                    "Web Snare",
-                   "Cast a web: foes within 5 blocks are rooted by Slowness IV and a trap is left underfoot. 35-second cooldown.")),
+                   "Cast a web: hostiles within 5 blocks in sight are slowed by Slowness IV for 6s, you gain Slow Falling I for 5s, and a 60s web trap is placed underfoot when space permits. 35-second cooldown.")),
      ("weavers_senses",
       bundle("arachnid", "weavers_senses", "Weaver's Senses",
-             "Poison immunity, +10% attack speed, no fall damage, venomous fangs, and constant vibration-sense of nearby creatures.",
+             "Poison immunity, +10% attack speed, immune to fall damage, direct melee hits inflict Poison, and periodic vibration-sense reveals hostiles within 8 blocks for 6s every 5s.",
              [("poison_imm", imm("poison")), ("attack_speed", atk_spd(0.10, "Spider Quickness")),
               ("no_fall", NOFALL),
               ("vibration", {"type": "origins:action_over_time", "interval": 100,
                              "entity_action": glow(8.0, 120)})])),
      ("fragile_carapace",
       bundle("arachnid", "fragile_carapace", "Fragile Carapace",
-             "-1.5 hearts and +20% fire damage taken. Spiders fear flame.",
-             [("health", health(-3.0, "Fragile Shell")), ("fire", dmg_taken_type(FIRE_NAMES + ["fireball"], 0.20))])))
+             "-3 HP (-1.5 hearts) and +20% fire and lava damage taken. Spiders fear flame.",
+             [("health", health(-3.0, "Fragile Shell")), ("fire", dmg_taken_fire(0.20))])))
 
 emit("avian", "bestial", 401, 2,
      "Proud, sharp-eyed folk of skyborne blood; scouts and storm-watchers bound to wind and song.",
@@ -782,15 +815,16 @@ emit("avian", "bestial", 401, 2,
                              [sound("minecraft:entity.phantom.flap", 0.4, 1.4)],
                              [particles("cloud", 24, 0.2), particles("poof", 8, 0.1)]),
                    "Wind Burst",
-                   "Beat your wings for a skyward burst with Slow Falling. 20-second cooldown.")),
+                   "Beat your wings for a skyward burst (requires being unmounted and awake), gaining Slow Falling I for 7s and Speed I for 4s. 20-second cooldown.",
+                   require_movement=True)),
      ("skyborne",
       bundle("avian", "skyborne", "Skyborne",
-             "Feathered wings for gliding flight, no fall damage, +10% speed, and keen night sight.",
+             "Feathered wings for gliding flight and powered flaps (1.75s cooldown), immune to fall damage, +10% movement speed, and night vision.",
              wings_specs("avian", "skyborne", 35)
              + [("no_fall", NOFALL), ("speed", speed(0.10, "Swift Flight")), ("night_vision", night_vision())])),
      ("hollow_bones",
       bundle("avian", "hollow_bones", "Hollow Bones",
-             "-2 hearts, easily knocked back, and -10% melee damage. A light, hollow frame.",
+             "-4 HP (-2 hearts), +40% knockback taken, and -10% melee damage. A light, hollow frame.",
              [("health", health(-4.0, "Hollow Frame")),
               ("melee", atk_dmg(-0.10, "Weak Grip"))])))
 
@@ -803,17 +837,17 @@ emit("canine", "bestial", 402, 1,
                              [sound("minecraft:entity.wolf.howl", 0.8, 1.0) if False else sound("minecraft:entity.wolf.growl", 0.8, 0.8)],
                              [particles("crit", 30, 0.2), particles("note", 10, 0.3)]),
                    "Howl of the Pack",
-                   "Howl: gain Strength and Speed and mark wounded prey for 10s. 45-second cooldown.")),
+                   "Howl: gain Strength I and Speed I for 10s, and mark nearby hostiles within 14 blocks for 10s. 45-second cooldown.")),
      ("pack_hunter",
       bundle("canine", "pack_hunter", "Pack Hunter",
-             "+12% speed, night vision, +10% melee damage, and at home in the forest.",
+             "+12% movement speed, night vision, +10% melee damage, scent trails toward nearby wounded hostiles, and +6% movement speed with +5% damage in forest and taiga biomes.",
              [("speed", speed(0.12, "Pack Speed")), ("night_vision", night_vision()),
               ("melee", atk_dmg(0.10, "Hunter's Bite")),
               ("forest_home", biome_aff("canine", "pack_hunter", "minecraft:is_forest", 0.06, 0.05)),
               ("taiga_home", biome_aff("canine", "pack_hunter", "minecraft:is_taiga", 0.06, 0.05))])),
      ("ravenous",
       bundle("canine", "ravenous", "Ravenous",
-             "+25% hunger drain and -2 armor. Always hungry, thin of hide.",
+             "+25% hunger exhaustion and -2 armor. Always hungry, thin of hide.",
              [("hunger", exhaustion(0.25)), ("armor", armor(-2.0, "Thin Hide"))])))
 
 emit("feline", "bestial", 403, 2,
@@ -826,17 +860,18 @@ emit("feline", "bestial", 403, 2,
                               sound("minecraft:entity.player.attack.sweep", 0.4, 1.2)],
                              [particles("crit", 24, 0.3), particles("sweep_attack", 6, 0.2)]),
                    "Pounce",
-                   "Leap at your prey with a burst of Strength. 15-second cooldown.")),
+                   "Leap forward at your prey (requires being unmounted and awake) and gain Strength I for 3s. 15-second cooldown.",
+                   require_movement=True)),
      ("nine_lives",
       bundle("feline", "nine_lives", "Nine Lives & Night Eyes",
-             "Cheat death once every 15 minutes, landing on your feet. Night vision, +15% attack speed, and no fall damage.",
+             "Cheat fatal non-bypass damage once every 15 minutes, returning at 2 HP with Resistance V (2s), Regeneration II (3s), and Weakness II (5s). Also gain night vision, +15% attack speed, and fall damage immunity.",
              [("cooldown_timer", cooldown_subpowers("%s:feline/nine_lives_cooldown_timer" % NS, 18000)[0]),
               ("cooldown_decay", cooldown_subpowers("%s:feline/nine_lives_cooldown_timer" % NS, 18000)[1]),
               ("night_vision", night_vision()), ("attack_speed", atk_spd(0.15, "Feline Quickness")),
               ("no_fall", NOFALL)])),
      ("hydrophobia",
       bundle("feline", "hydrophobia", "Hydrophobia",
-             "-1.5 hearts and +30% damage taken while in water.",
+             "-3 HP (-1.5 hearts) and +30% damage taken while submerged in water.",
              [("health", health(-3.0, "Lithe Frame")), ("water", dmg_taken_self(WATER_COND, 0.30))])))
 
 emit("kitsune", "bestial", 404, 3,
@@ -850,14 +885,14 @@ emit("kitsune", "bestial", 404, 3,
                               sound("minecraft:block.fire.ambient", 0.5, 1.5)],
                              [particles("soul_fire_flame", 40, 0.2, 1.0, 1.2, 1.0), particles("enchant", 18, 0.3)]),
                    "Foxfire Illusion",
-                   "Vanish in foxfire: gain Invisibility and Speed II while nearby foes are blinded and slowed. 40-second cooldown.")),
+                   "Vanish in foxfire: gain Invisibility I and Speed II for 6s while hostiles within 5 blocks in sight receive Blindness I and Slowness II for 4s. 40-second cooldown.")),
      ("spirit_of_the_fox",
       bundle("kitsune", "spirit_of_the_fox", "Spirit of the Fox",
-             "+15% magic damage, night vision, and +10% speed.",
+             "+15% magic damage, night vision, and +10% movement speed.",
              [("magic", magic_bonus(0.15)), ("night_vision", night_vision()), ("speed", speed(0.10, "Fox Step"))])),
      ("untamed_spirit",
       bundle("kitsune", "untamed_spirit", "Untamed Spirit",
-             "-2 hearts and +20% damage taken in direct daylight. A spirit-frail body.",
+             "-4 HP (-2 hearts) and +20% damage taken in direct sunlight. A spirit-frail body.",
              [("health", health(-4.0, "Spirit Frailty")),
               ("daylight", dmg_taken_self(SUN_COND, 0.20))])))
 
@@ -870,17 +905,17 @@ emit("serpen", "bestial", 405, 2,
                              [sound("minecraft:entity.cat.hiss", 0.5, 0.6)],
                              [particles("item_slime", 22, 0.1), particles("smoke", 10, 0.1)]),
                    "Shed Skin",
-                   "Slither free: cleanse all harmful effects and gain Invisibility and Speed for 5s. 45-second cooldown.")),
+                   "Slither free: cleanse harmful status effects and gain Invisibility I and Speed I for 5s. 45-second cooldown.")),
      ("venomous_coil",
       bundle("serpen", "venomous_coil", "Venomous Coil",
-             "Poison immunity, venomous fangs, +10% speed, night vision, and thriving in the heat.",
+             "Poison immunity, direct melee hits inflict Poison, +10% movement speed, night vision, and +6% movement speed with +5% damage in hot biomes (-6% movement speed in cold biomes).",
              [("poison_imm", imm("poison")), ("speed", speed(0.10, "Coiled Speed")),
               ("night_vision", night_vision()),
               ("hot_home", biome_aff("serpen", "venomous_coil", "forge:is_hot", 0.06, 0.05,
                                      "forge:is_cold", -0.06, 0.0))])),
      ("cold_blooded",
       bundle("serpen", "cold_blooded", "Cold-Blooded",
-             "-1.5 hearts and +25% freezing damage; the cold dulls your blood.",
+             "-3 HP (-1.5 hearts) and +25% freezing damage taken; the cold dulls your blood.",
              [("health", health(-3.0, "Lean Coils")), ("cold", dmg_taken_type(COLD_NAMES, 0.25))])))
 
 # =================================================================== FAEBORNE
@@ -893,14 +928,14 @@ emit("changeling", "faeborne", 500, 2,
                              [sound("minecraft:entity.illusioner.mirror_move", 0.6, 1.0)],
                              [particles("smoke", 20, 0.1), particles("portal", 12, 0.2)]),
                    "Mirror Shift",
-                   "Slip away behind a glamour: Invisibility and Speed for 6s. 25-second cooldown.")),
+                   "Slip away behind a glamour: gain Invisibility I for 6s and Speed I for 5s. 25-second cooldown.")),
      ("manyfaces",
       bundle("changeling", "manyfaces", "Manyfaces",
              "+10% movement speed and +1 Luck. You wear whatever face the moment needs.",
              [("speed", speed(0.10, "Fluid Step")), ("luck", luck(1.0, "Borrowed Fortune"))])),
      ("hollow_identity",
       bundle("changeling", "hollow_identity", "Hollow Identity",
-             "-1 heart and -5% attack damage. With no true self, no strike lands with full conviction.",
+             "-2 HP (-1 heart) and -5% melee damage. With no true self, no strike lands with full conviction.",
              [("health", health(-2.0, "Hollow Health")), ("attack", atk_dmg(-0.05, "No True Self"))])))
 
 emit("dryad", "faeborne", 501, 2,
@@ -913,38 +948,39 @@ emit("dryad", "faeborne", 501, 2,
                               sound("minecraft:block.moss.place", 0.5, 0.8)],
                              [particles("happy_villager", 40, 0.2, 1.5, 1.0, 1.5), particles("composter", 15, 0.2)]),
                    "Verdant Bloom",
-                   "Burst into bloom: heal yourself with Regeneration while roots slow nearby foes. 45-second cooldown.")),
+                   "Burst into bloom: heal 4 HP and gain Regeneration II for 6s while roots afflict hostiles within 6 blocks in sight with Slowness II for 6s. 45-second cooldown.")),
      ("one_with_the_grove",
       bundle("dryad", "one_with_the_grove", "One with the Grove",
-             "Poison immunity, at home in the forest, and you slowly heal in sunlight on the open ground.",
+             "Poison immunity, +6% movement speed with +5% damage in forest biomes, and heal 1 HP every 15s in direct sunlight.",
              [("poison_imm", imm("poison")),
               ("forest_home", biome_aff("dryad", "one_with_the_grove", "minecraft:is_forest", 0.06, 0.05)),
               ("sun_heal", heal_over_time(300, 1.0, SUN_COND))])),
      ("kindling",
       bundle("dryad", "kindling", "Kindling",
-             "Fire deals triple damage to you. Bark and leaf burn fast.",
-             [("fire", dmg_taken_type(FIRE_NAMES, 2.0))])))
+             "Fire and lava deal double damage (+100%) to you. Bark and leaf burn fast.",
+             [("fire", dmg_taken_fire(1.0))])))
 
 emit("sprite", "faeborne", 502, 2,
      "Tiny, lively fae of wild magic and starlight; quick-winged pranksters far more dangerous than they appear.",
      ("phase_shift",
-      active_power("sprite", "phase_shift", 1800,
+      active_power("sprite", "phase_shift", 1200,
                    [vel(z=1.2, y=0.4), eff("invisibility", 60, 0, False), eff("speed", 100, 1)]
                    + present("sprite", "phase_shift", "light_purple", "You flicker out of harm's way!",
                              [sound("minecraft:entity.allay.ambient_with_item", 0.6, 1.8),
                               sound("minecraft:block.amethyst_block.chime", 0.4, 1.8)],
                              [particles("end_rod", 35, 0.3, 0.6, 0.8, 0.6), particles("firework", 12, 0.2)]),
                    "Phase Shift",
-                   "Flicker out of danger: blink forward with Invisibility and Speed II. 90-second cooldown.")),
+                   "Flicker out of harm's way: burst forward (requires being unmounted and awake) with Invisibility I for 3s and Speed II for 5s. 60-second cooldown.",
+                   require_movement=True)),
      ("gossamer_wings",
       bundle("sprite", "gossamer_wings", "Gossamer Wings",
-             "Gossamer wings for gliding flight, Slow Falling, +20% speed, and +10% attack speed.",
+             "Gossamer wings for gliding flight and powered flaps (1.5s cooldown), immune to fall damage, +20% movement speed, and +10% attack speed.",
              wings_specs("sprite", "gossamer_wings", 30)
-             + [("slow_fall", {"type": "origins:climbing"} if False else imm("none") if False else NOFALL),
+             + [("slow_fall", NOFALL),
                 ("speed", speed(0.20, "Sprite Swiftness")), ("attack_speed", atk_spd(0.10, "Sprite Flurry"))])),
      ("fragile_essence",
       bundle("sprite", "fragile_essence", "Fragile Essence",
-             "-3 hearts and easily knocked from the air. A wisp of a body.",
+             "-6 HP (-3 hearts) and +50% knockback taken. A wisp of a body.",
              [("health", health(-6.0, "Fragile Essence"))])))
 
 emit("nymph", "faeborne", 503, 2,
@@ -958,17 +994,17 @@ emit("nymph", "faeborne", 503, 2,
                              [particles("heart", 30, 0.2, 1.5, 1.2, 1.5), particles("note", 12, 0.3),
                               particles("falling_water", 12, 0.1)]),
                    "Siren's Charm",
-                   "Sing an enthralling charm: nearby foes are Slowed and Weakened while you mend with Regeneration. 45-second cooldown.")),
+                   "Sing an enthralling charm: hostiles within 8 blocks in sight receive Slowness II and Weakness I for 8s while you heal 2 HP and gain Regeneration I for 6s. 45-second cooldown.")),
      ("spirit_of_spring",
       bundle("nymph", "spirit_of_spring", "Spirit of Spring",
-             "Breathe on land and underwater, deal +10% magic damage, and gain 6% movement speed and 5% damage in water biomes.",
+             "Breathe on land and underwater, deal +10% magic damage, and gain +6% movement speed and +5% damage in water biomes (-10% movement speed in hot biomes).",
              [("water_breathing", amphibious_breathing()), ("magic", magic_bonus(0.10)),
               ("water_home", biome_aff("nymph", "spirit_of_spring", "forge:is_water", 0.06, 0.05,
                                        "forge:is_hot", -0.10, 0.0))])),
      ("bound_to_water",
       bundle("nymph", "bound_to_water", "Bound to Water",
-             "-1.5 hearts and +20% fire damage taken. Move 10% slower in hot biomes.",
-             [("health", health(-3.0, "Spring-Bound")), ("fire", dmg_taken_type(FIRE_NAMES, 0.20))])))
+             "-3 HP (-1.5 hearts) and +20% fire and lava damage taken. Move 10% slower in hot biomes.",
+             [("health", health(-3.0, "Spring-Bound")), ("fire", dmg_taken_fire(0.20))])))
 
 emit("faerie", "faeborne", 504, 3,
      "Small, magical fae of ancient glades and moonlit flowers; whimsical tricksters whose magic can bless, confuse, protect, or punish.",
@@ -978,18 +1014,18 @@ emit("faerie", "faeborne", 504, 3,
                     afflict(7, [("slowness", 120, 1), ("blindness", 120, 0), ("levitation", 40, 0)])]
                    + sig("FAERIE_GLAMOUR"),
                    "Faerie Bargain",
-                   "Weave an old enchantment: bless yourself with Regeneration and Absorption while cursing nearby foes with Slowness, Blindness, and Levitation. 50-second cooldown.")),
+                   "Weave an old enchantment: gain Regeneration I and Absorption I for 6s while hostiles within 7 blocks in sight receive Slowness II and Blindness I for 6s, and Levitation I for 2s. 50-second cooldown.")),
      ("pixie_flight",
       bundle("faerie", "pixie_flight", "Pixie Flight",
-             "Delicate wings for gliding flight, Slow Falling, +15% magic damage, +15% speed, and night vision.",
+             "Delicate wings for gliding flight and powered flaps (1.5s cooldown), +15% magic damage, +15% movement speed, and night vision.",
              wings_specs("faerie", "pixie_flight", 30)
              + [("magic", magic_bonus(0.15)), ("speed", speed(0.15, "Pixie Swiftness")),
                 ("night_vision", night_vision())])),
      ("cold_iron",
       bundle("faerie", "cold_iron", "Cold Iron",
-             "-2.5 hearts, +20% physical damage taken, and easily knocked from the air. Cold iron is anathema to the fae.",
+             "-5 HP (-2.5 hearts), +20% ordinary physical and projectile damage taken (magical damage is unaffected), and +40% knockback taken. Holding cold-iron gear triggers a cosmetic warning cue.",
              [("health", health(-5.0, "Delicate Form")),
-              ("phys", dmg_taken_type(["player", "mob", "arrow"], 0.20))])))
+              ("phys", racial_traits({"physical_extra": 0.20}))])))
 
 # =================================================================== UNDEAD
 emit("zombie", "undead", 600, 1,
@@ -1001,15 +1037,15 @@ emit("zombie", "undead", 600, 1,
                              [sound("minecraft:entity.zombie.ambient", 0.7, 0.6)],
                              [particles("sculk_soul", 30, 0.2), particles("crimson_spore", 12, 0.1)]),
                    "Undying Hunger",
-                   "Refuse to die: Resistance II, Regeneration, and Strength for 8s. 90-second cooldown.")),
+                   "Refuse to die: gain Resistance II, Regeneration I, and Strength I for 8s. 90-second cooldown.")),
      ("deathless_flesh",
       bundle("zombie", "deathless_flesh", "Deathless Flesh",
-             "+3 hearts, +1 armor, immune to Poison and Hunger, and hard to knock down.",
+             "+6 HP (+3 hearts), +1 armor, immune to Poison and Hunger, and +30% knockback resistance.",
              [("health", health(6.0, "Deathless Vitality")), ("armor", armor(1.0, "Rotted Hide")),
               ("poison_imm", imm("poison")), ("hunger_imm", imm("hunger")), ("kb", kb_resist(0.3, "Dead Weight"))])),
      ("sunlight_decay",
       bundle("zombie", "sunlight_decay", "Sunlight Decay",
-             "-10% speed and your flesh decays in direct sunlight; you heal slowly.",
+             "-10% movement speed, take 1 HP of fire damage every 1s in direct sunlight (shielded by a helmet, roof, night, or rain), and receive 15% less healing.",
              [("speed", speed(-0.10, "Shamble")), ("sun_burn", sun_dot(1.0)),
               ("healing", {"type": "origins:modify_healing",
                            "modifier": {"operation": "multiply_total_multiplicative", "value": -0.15}})])))
@@ -1018,21 +1054,24 @@ emit("skeleton", "undead", 601, 1,
      "Fleshless undead given motion by old oaths; eerie, tireless bonecrafters and unerring archers.",
      ("conscript_the_dead",
       active_power("skeleton", "conscript_the_dead", 1400,
-                   [summon("runic_races:grave_servant", 2, 1200, 2.5)]
-                   + present("skeleton", "conscript_the_dead", "white", "The dead answer your call!",
-                             [sound("minecraft:entity.skeleton.ambient", 0.7, 0.8),
-                              sound("minecraft:block.bone_block.break", 0.6, 0.8)],
-                             [particles("soul", 30, 0.2, 1.5, 0.5, 1.5), particles("crit", 12, 0.2)]),
+                   present("skeleton", "conscript_the_dead", "white", "The dead answer your call!",
+                           [sound("minecraft:entity.skeleton.ambient", 0.7, 0.8),
+                            sound("minecraft:block.bone_block.break", 0.6, 0.8)],
+                           [particles("soul", 30, 0.2, 1.5, 0.5, 1.5), particles("crit", 12, 0.2)]),
                    "Conscript the Dead",
-                   "Raise two skeletal servants to fight at your side for a time. 70-second cooldown.")),
+                   "Raise up to 2 Grave Servants within 2.5 blocks to fight at your side for 60s. If no valid space exists, cooldown is preserved. 70-second cooldown.",
+                   wrapper=lambda body: checked_summon_minion(
+                       "runic_races:grave_servant", 2, 1200, 2.5,
+                       success_action=body,
+                       denial_action=show_banner("message.runic_races.denied.summon_blocked", "red")))),
      ("marrow_deep_aim",
       bundle("skeleton", "marrow_deep_aim", "Marrow-Deep Aim",
-             "+10% attack speed, immune to Poison and Hunger, and you need no breath.",
+             "+10% attack speed, immune to Poison and Hunger, and underwater breathing.",
              [("attack_speed", atk_spd(0.10, "Bony Precision")), ("poison_imm", imm("poison")),
               ("hunger_imm", imm("hunger")), ("water_breathing", amphibious_breathing())])),
      ("brittle_bones",
       bundle("skeleton", "brittle_bones", "Brittle Bones",
-             "-2 hearts, +25% fall damage, and you take more harm in direct sunlight.",
+             "-4 HP (-2 hearts), +25% fall damage taken, and +20% damage taken in direct sunlight.",
              [("health", health(-4.0, "Brittle Frame")), ("fall", dmg_taken_type(["fall"], 0.25)),
               ("sun", dmg_taken_self(SUN_COND, 0.20))])))
 
@@ -1045,15 +1084,15 @@ emit("wraith", "undead", 602, 2,
                     afflict(5, [("wither", 60, 0)]), heal(2.0)]
                    + sig("WRAITH_PHASE"),
                    "Spectral Phase",
-                   "Turn incorporeal: Invisibility, Resistance, and drifting Speed while you drain a sliver of life from the souls around you. 45-second cooldown.")),
+                   "Turn incorporeal: gain Invisibility I, Resistance II, Slow Falling I, and Speed I for 5s, heal 2 HP, and afflict hostiles within 5 blocks in sight with Wither I for 3s. 45-second cooldown.")),
      ("soul_touched",
       bundle("wraith", "soul_touched", "Soul-Touched",
-             "Night vision, no fall damage, and your strikes grow deadlier in the dark of night.",
+             "Night vision, immune to fall damage, and melee attack damage scales from -5% by day to +15% at night.",
              [("night_vision", night_vision()), ("no_fall", NOFALL),
               ("night_power", scaling("wraith", "soul_touched", "generic.attack_damage", -0.05, 0.15))])),
      ("half_bound",
       bundle("wraith", "half_bound", "Half-Bound",
-             "-2.5 hearts, weakened in direct sunlight, and +20% damage from holy magic.",
+             "-5 HP (-2.5 hearts), -15% melee damage in direct sunlight, and +20% magic damage (magic and indirectMagic) taken.",
              [("health", health(-5.0, "Spectral Frailty")),
               ("sun_weak", cond_attr("minecraft:generic.attack_damage", "multiply_total", -0.15,
                                      "Sun-Banished", SUN_COND)),
@@ -1067,15 +1106,15 @@ emit("demon", "undead", 603, 3,
                     afflict(6, [("weakness", 100, 0)], set_fire=6)]
                    + sig("DEMON_WRATH"),
                    "Infernal Wrath",
-                   "Erupt in hellfire: gain Strength II and Fire Resistance while nearby foes are set ablaze and Weakened. 50-second cooldown.")),
+                   "Erupt in hellfire: gain Strength II and Fire Resistance I for 8s while hostiles within 6 blocks in sight are ignited for 6s and receive Weakness I for 5s. 50-second cooldown.")),
      ("infernal_blood",
       bundle("demon", "infernal_blood", "Infernal Blood",
-             "Immune to fire, +15% melee damage, and stronger in the heat.",
+             "Immune to fire and lava, +15% melee damage, and +5% movement speed with +8% damage in hot biomes.",
              [("fire_imm", fire_immunity()), ("melee", atk_dmg(0.15, "Infernal Strength")),
               ("hot_home", biome_aff("demon", "infernal_blood", "forge:is_hot", 0.05, 0.08))])),
      ("holy_vulnerability",
       bundle("demon", "holy_vulnerability", "Holy Vulnerability",
-             "+25% damage from holy magic, +20% damage while in water, and -25% natural healing.",
+             "+25% magic damage (magic and indirectMagic) taken, +20% damage taken while submerged in water, and -25% healing received.",
              [("holy", dmg_taken_type(HOLY_NAMES, 0.25)), ("water", dmg_taken_self(WATER_COND, 0.20)),
               ("healing", {"type": "origins:modify_healing",
                            "modifier": {"operation": "multiply_total_multiplicative", "value": -0.25}})])))
@@ -1090,15 +1129,15 @@ emit("reaper", "undead", 604, 3,
                               sound("minecraft:entity.wither.ambient", 0.4, 1.4)],
                              [particles("soul", 40, 0.2, 1.5, 1.0, 1.5), particles("sculk_soul", 15, 0.2)]),
                    "Soul Harvest",
-                   "Sweep your scythe: nearby foes are Withered and revealed while their souls mend you. 40-second cooldown.")),
+                   "Sweep your scythe: afflict hostiles within 6 blocks in sight with Wither II and Glowing I for 5s, heal 4 HP, and gain Regeneration I for 5s. 40-second cooldown.")),
      ("harbinger_of_death",
       bundle("reaper", "harbinger_of_death", "Harbinger of Death",
-             "Immune to Wither, night vision, and +15% melee damage. Death once cheated returns you to the world (every 30 minutes).",
+             "Immune to Wither, night vision, +15% melee damage, and once every 30 minutes upon death respawn at your safe death site with 6 HP.",
              [("wither_imm", imm("wither")), ("night_vision", night_vision()),
               ("melee", atk_dmg(0.15, "Reaper's Edge"))])),
      ("touch_of_the_grave",
       bundle("reaper", "touch_of_the_grave", "Touch of the Grave",
-             "-2 hearts, -50% natural healing, and weakened in direct sunlight.",
+             "-4 HP (-2 hearts), -50% healing received, and -15% melee damage in direct sunlight.",
              [("health", health(-4.0, "Grave-Touched")),
               ("healing", {"type": "origins:modify_healing",
                            "modifier": {"operation": "multiply_total_multiplicative", "value": -0.50}}),
@@ -1115,10 +1154,10 @@ emit("fire_drake", "draconic", 700, 2,
       active_power("fire_drake", "dragonfire_breath", 800,
                    [cone("fire", 7.0, 22.0, 6.0, 8)] + sig("FIRE_DRAKE_BREATH"),
                    "Dragonfire Breath",
-                   "Breathe a cone of searing flame that ignites all it touches. 40-second cooldown.")),
+                   "Breathe a 7-block cone (22° half-angle) of searing flame in sight, dealing 6 HP damage and igniting targets for 8s. 40-second cooldown.")),
      ("emberscale_hide",
       bundle("fire_drake", "emberscale_hide", "Emberscale Hide",
-             "Immune to fire and lava, +3 armor, +10% melee damage, gliding wings, and stronger in the heat.",
+             "Immune to fire and lava, +3 armor, +10% melee damage, gliding wings, and +5% movement speed with +8% damage in hot biomes (-10% movement speed in cold biomes).",
              wings_specs("fire_drake", "emberscale_hide", False)
              + [("fire_imm", fire_immunity()), ("armor", armor(3.0, "Emberscale")),
                 ("melee", atk_dmg(0.10, "Drake Strength")),
@@ -1126,7 +1165,7 @@ emit("fire_drake", "draconic", 700, 2,
                                        "forge:is_cold", -0.10, 0.0))])),
      ("cold_quenches_fire",
       bundle("fire_drake", "cold_quenches_fire", "Cold Quenches Fire",
-             "+35% cold and water damage taken, +20% hunger drain. Cold and water are your bane.",
+             "+35% freezing damage taken, +35% damage taken while submerged in water, and +20% hunger exhaustion.",
              [("cold", dmg_taken_type(COLD_NAMES, 0.35)), ("water", dmg_taken_self(WATER_COND, 0.35)),
               ("hunger", exhaustion(0.20))])))
 
@@ -1136,18 +1175,18 @@ emit("ice_drake", "draconic", 701, 2,
       active_power("ice_drake", "frost_breath", 800,
                    [cone("frost", 7.0, 22.0, 6.0, 0)] + sig("ICE_DRAKE_BREATH"),
                    "Frost Breath",
-                   "Exhale a cone of killing frost that freezes and slows. 40-second cooldown.")),
+                   "Exhale a 7-block cone (22° half-angle) of killing frost in sight, dealing 6 HP damage while chilling and slowing targets. 40-second cooldown.")),
      ("rimescale_hide",
       bundle("ice_drake", "rimescale_hide", "Rimescale Hide",
-             "Immune to freezing, +3 armor, gliding wings, and at home in the cold.",
+             "Immune to freezing, +3 armor, gliding wings, and +5% movement speed with +8% damage in cold biomes (-10% movement speed in hot biomes).",
              wings_specs("ice_drake", "rimescale_hide", False)
              + [("freeze_imm", dmg_taken_type(COLD_NAMES, -1.0)), ("armor", armor(3.0, "Rimescale")),
                 ("cold_home", biome_aff("ice_drake", "rimescale_hide", "forge:is_cold", 0.05, 0.08,
                                         "forge:is_hot", -0.10, 0.0))])),
      ("thaw",
       bundle("ice_drake", "thaw", "Thaw",
-             "+30% fire damage taken and +20% hunger drain. Flame is your undoing.",
-             [("fire", dmg_taken_type(FIRE_NAMES, 0.30)), ("hunger", exhaustion(0.20))])))
+             "+30% fire and lava damage taken and +20% hunger exhaustion. Flame is your undoing.",
+             [("fire", dmg_taken_fire(0.30)), ("hunger", exhaustion(0.20))])))
 
 emit("sea_serpen", "draconic", 702, 2,
      "Great serpentine drakes of the deep; coiling masters of tide and current whose breath drowns the shore.",
@@ -1155,17 +1194,17 @@ emit("sea_serpen", "draconic", 702, 2,
       active_power("sea_serpen", "tidal_breath", 800,
                    [cone("water", 7.0, 25.0, 6.0, 0)] + sig("SEA_SERPEN_BREATH"),
                    "Tidal Breath",
-                   "Unleash a crushing tide that hurls foes back and drowns them in slowness. 40-second cooldown.")),
+                   "Unleash a 7-block cone (25° half-angle) of crushing tide in sight, dealing 6 HP damage while pushing and slowing targets. 40-second cooldown.")),
      ("leviathans_gift",
       bundle("sea_serpen", "leviathans_gift", "Leviathan's Gift",
-             "Breathe on land and underwater, gain +3 armor, and grow stronger in water biomes.",
+             "Breathe on land and underwater, +3 armor, and +8% movement speed with +10% damage in water biomes (-5% movement speed in hot biomes).",
              [("water_breathing", amphibious_breathing()), ("armor", armor(3.0, "Serpent Scale")),
               ("ocean_home", biome_aff("sea_serpen", "leviathans_gift", "forge:is_water", 0.08, 0.10,
                                        "forge:is_hot", -0.05, 0.0))])),
      ("landbound_coils",
       bundle("sea_serpen", "landbound_coils", "Landbound Coils",
-             "-1 heart and +20% fire damage taken. Move 10% slower whenever your eyes are above water.",
-             [("health", health(-2.0, "Landbound")), ("fire", dmg_taken_type(FIRE_NAMES, 0.20)),
+             "-2 HP (-1 heart), +20% fire and lava damage taken, and move 10% slower whenever your eyes are above water.",
+             [("health", health(-2.0, "Landbound")), ("fire", dmg_taken_fire(0.20)),
               ("dry_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.10,
                                      "Beached", {**WATER_COND, "inverted": True}))])))
 
@@ -1175,10 +1214,10 @@ emit("terra_drake", "draconic", 703, 2,
       active_power("terra_drake", "seismic_breath", 800,
                    [cone("earth", 6.0, 28.0, 7.0, 0), tremor(14.0, 40)] + sig("TERRA_DRAKE_BREATH"),
                    "Seismic Breath",
-                   "Breathe the weight of the mountain: foes are battered, slowed, and shaken from cover. 40-second cooldown.")),
+                   "Breathe a 6-block cone (28° half-angle) of stone in sight dealing 7 HP damage and shaking targets, plus reveal hostiles within 14 blocks through walls for 2s. 40-second cooldown.")),
      ("stonescale_hide",
       bundle("terra_drake", "stonescale_hide", "Stonescale Hide",
-             "+4 armor, knockback immunity, Mining Fatigue immunity, faster mining, no fall damage, gliding wings, and at home in the mountains.",
+             "+4 armor, 100% knockback resistance, Mining Fatigue immunity, +15% block break speed, fall damage immunity, gliding wings, and +5% movement speed with +8% damage in mountain biomes.",
              wings_specs("terra_drake", "stonescale_hide", False)
              + [("armor", armor(4.0, "Stonescale")), ("kb", kb_resist(1.0, "Immovable Bulk")),
                 ("mining_fatigue_imm", imm("mining_fatigue")), ("mining", break_speed(0.15)),
@@ -1186,7 +1225,7 @@ emit("terra_drake", "draconic", 703, 2,
                 ("mountain_home", biome_aff("terra_drake", "stonescale_hide", "forge:is_mountain", 0.05, 0.08))])),
      ("ponderous",
       bundle("terra_drake", "ponderous", "Ponderous",
-             "-10% movement speed, -10% attack speed, and +20% hunger drain.",
+             "-10% movement speed, -10% attack speed, and +20% hunger exhaustion.",
              [("speed", speed(-0.10, "Stone Weight")), ("attack_speed", atk_spd(-0.10, "Slow Swing")),
               ("hunger", exhaustion(0.20))])))
 
@@ -1196,17 +1235,17 @@ emit("volt_drake", "draconic", 704, 2,
       active_power("volt_drake", "lightning_breath", 800,
                    [cone("shock", 8.0, 18.0, 8.0, 0)] + sig("VOLT_DRAKE_BREATH"),
                    "Lightning Breath",
-                   "Loose a bolt of stormfire that stuns and dazzles. 40-second cooldown.")),
+                   "Loose an 8-block cone (18° half-angle) of stormfire in sight, dealing 8 HP damage while slowing and revealing (Glowing) targets. 40-second cooldown.")),
      ("stormscale_hide",
       bundle("volt_drake", "stormscale_hide", "Stormscale Hide",
-             "Immune to lightning, +2 armor, +15% speed, +10% attack speed, and gliding wings.",
+             "Immune to lightning, +2 armor, +15% movement speed, +10% attack speed (+10% more attack speed in rain), and gliding wings.",
              wings_specs("volt_drake", "stormscale_hide", False)
              + [("lightning_imm", dmg_taken_type(["lightningBolt"], -1.0)), ("armor", armor(2.0, "Stormscale")),
                 ("speed", speed(0.15, "Storm Speed")), ("attack_speed", atk_spd(0.10, "Storm Flurry")),
                 ("storm_charged", cond_attr("minecraft:generic.attack_speed", "multiply_total", 0.10, "Storm Charged", {"type": "origins:in_rain"}))])),
      ("grounded",
       bundle("volt_drake", "grounded", "Grounded",
-             "-1.5 hearts, +25% damage while wet, and weaker when shut away from the open sky.",
+             "-3 HP (-1.5 hearts), +25% damage taken while eyes are submerged in water, and -10% melee damage without open sky overhead.",
              [("health", health(-3.0, "Light Frame")), ("wet", dmg_taken_self(WATER_COND, 0.25)),
               ("no_sky_weak", cond_attr("minecraft:generic.attack_damage", "multiply_total", -0.10,
                                         "Grounded", NO_SKY_COND))])))
@@ -1217,10 +1256,11 @@ emit("wind_wyrm", "draconic", 705, 3,
       active_power("wind_wyrm", "galeforce_breath", 900,
                    [cone("wind", 7.0, 30.0, 6.0, 0), vel(y=0.8)] + sig("WIND_WYRM_BREATH"),
                    "Galeforce Breath",
-                   "Summon a roaring gale that launches foes skyward as you ride the updraft. 45-second cooldown.")),
+                   "Summon a 7-block cone (30° half-angle) of roaring gale in sight dealing 6 HP damage and launching foes skyward while lifting yourself upward (requires being unmounted and awake). 45-second cooldown.",
+                   require_movement=True)),
      ("skylord",
       bundle("wind_wyrm", "skylord", "Skylord",
-             "The strongest wings of all, Slow Falling, no fall damage, and +15% speed. Born to soar.",
+             "Gliding wings with strong powered flaps (2.5s cooldown), periodic gentle Slow Falling while airborne outside a glide, immune to fall damage, and +15% movement speed.",
              wings_specs("wind_wyrm", "skylord", 50)
              + [("no_fall", NOFALL), ("speed", speed(0.15, "Skylord Swiftness")),
                 ("soft_wings", {"type": "origins:action_over_time", "interval": 20,
@@ -1232,7 +1272,7 @@ emit("wind_wyrm", "draconic", 705, 3,
                                     "is_ambient": True, "show_particles": False, "show_icon": False}}})])),
      ("untethered",
       bundle("wind_wyrm", "untethered", "Untethered",
-             "-2 hearts; shut away underground you are slowed, weakened, and take more harm.",
+             "-4 HP (-2 hearts); without open sky overhead, move 15% slower and take +15% damage.",
              [("health", health(-4.0, "Sinuous Frame")),
               ("cave_slow", cond_attr("minecraft:generic.movement_speed", "multiply_total", -0.15,
                                       "Caged", NO_SKY_COND)),
@@ -1246,8 +1286,7 @@ emit("bloodtusk", "orcish", 800, 2,
      "Vanguard warriors of the red-bannered badland clans whose fury sharpens at the scent of battle. Bloodtusks cleave into the thick of melee, shrugging off knockback as wounds mount while leaving themselves open to ranged volleys.",
      ("savage_cleave",
       active_power("bloodtusk", "savage_cleave", 560,
-                   [consume_stamina(3),
-                    afflict(4.5, damage=6.0, knockback=0.7),
+                   [afflict(4.5, damage=5.0, knockback=0.7),
                     eff("strength", 120, 0),
                     eff("speed", 120, 0),
                     {"type": "origins:if_else",
@@ -1255,18 +1294,17 @@ emit("bloodtusk", "orcish", 800, 2,
                      "if_action": eff("absorption", 120, 0)}]
                    + present("bloodtusk", "savage_cleave", "red", "Your savage cleave breaks the line!"),
                    "Savage Cleave",
-                   "Unleash a sweeping war-roar that batters nearby hostiles for 3 hearts and knocks them back, granting Strength I, Speed I, and (below 50% health) 2 Absorption hearts for 6s. Costs 3 Stamina when Feathers is present. 28-second cooldown.",
-                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 3}],
-                   resource="stamina")),
+                   "Unleash a sweeping war-roar that batters hostiles within 4.5 blocks in sight for 5 HP (2.5 hearts) and knocks them back, granting Strength I, Speed I, and (at or below 50% health) Absorption I for 6s. Costs 3 Stamina when Feathers is present (free if absent). 28-second cooldown.",
+                   cost=("stamina", 3))),
      ("battleborn_grit",
       bundle("bloodtusk", "battleborn_grit", "Battleborn Grit",
-             "Deal +10% melee damage, resist 20% of knockback (+50% more while below half health), and gain +1 hunger from eaten food. Built to stay on your feet in a brawl.",
+             "+10% melee damage, +20% knockback resistance (+50% more while below half health), and +1 food point from eaten food. Built to stay on your feet in a brawl.",
              [("melee", atk_dmg(0.10, "Bloodtusk Might")),
               ("kb", kb_resist(0.20, "Bloodtusk Poise")),
               ("mechanics", racial_traits({"low_health_knockback": 0.50, "food_bonus": 1.0}))])),
      ("reckless_blood",
       bundle("bloodtusk", "reckless_blood", "Reckless Blood",
-             "Take +20% damage from projectiles. Spellcasting suffers -10% spell damage (Iron's Spellbooks) and -10% max mana with +10% spell cost (Ars Nouveau). Charging headfirst into archer lines punishes careless advances.",
+             "+20% projectile damage taken. With optional spell mods: -10% spell damage (Iron's Spellbooks) and -10% max mana with +10% spell cost (Ars Nouveau).",
              [("mechanics", racial_traits({"projectile_extra": 0.20}))])))
 
 emit("ashmaw", "orcish", 801, 2,
@@ -1277,10 +1315,10 @@ emit("ashmaw", "orcish", 801, 2,
                     eff("fire_resistance", 200, 0)]
                    + present("ashmaw", "cinder_slam", "gold", "Cinders erupt beneath your fist!"),
                    "Cinder Slam",
-                   "Slam the ground to erupt a 5-block volcanic shockwave that ignites hostiles (5s), slows (4s) and weakens (5s) them, and grants you Fire Resistance for 10s. 30-second cooldown.")),
+                   "Slam the ground to erupt a 5-block shockwave in sight that ignites hostiles for 5s, afflicts Slowness II for 4s and Weakness I for 5s, and grants you Fire Resistance I for 10s. 30-second cooldown.")),
      ("slag_tempered_hide",
       bundle("ashmaw", "slag_tempered_hide", "Slag-Tempered Hide",
-             "Gain +3 Armor, +15% block break speed, and 50% reduced damage from fire and explosions. Soot-hardened skin turns aside shrapnel and cinders.",
+             "+3 armor, +15% block break speed, and 50% less damage taken from fire, lava, and explosions. Soot-hardened skin turns aside shrapnel and cinders.",
              [("armor", armor(3.0, "Ashmaw Slag Hide")),
               ("mining", break_speed(0.15)),
               ("fire_blast_resist", {"type": "origins:modify_damage_taken",
@@ -1290,7 +1328,7 @@ emit("ashmaw", "orcish", 801, 2,
                                      "modifier": {"operation": "multiply_total_multiplicative", "value": -0.50}})])),
      ("quenched_iron",
       bundle("ashmaw", "quenched_iron", "Quenched Iron",
-             "Move 8% slower, and while wet or in rain suffer -15% attack speed and +25% cold and drowning damage. Water smothers your furnace-born vigor.",
+             "-8% movement speed; while wet or in rain, suffer -15% attack speed and +25% freezing and drowning damage taken. Water smothers your furnace-born vigor.",
              [("slow", speed(-0.08, "Ashmaw Heavy Gait")),
               ("wet_atk_slow", cond_attr("minecraft:generic.attack_speed", "multiply_total", -0.15,
                                          "Quenched Swing", {"type": "runic_races:racial_environment", "predicate": "wet"})),
@@ -1305,25 +1343,23 @@ emit("grimseer", "orcish", 802, 2,
      "Bone-painted shamans who bind clan memory into war-drums and spirit totems. Grimseers wield potent ancestral magic and drum curses from their own blood, though channeling the spirit realm leaves them vulnerable to rival sorcery.",
      ("ancestral_drums",
       active_power("grimseer", "ancestral_drums", 700,
-                   [consume_mana(25),
-                    clear_cat("harmful"),
+                   [clear_cat("harmful"),
                     eff("regeneration", 100, 1),
                     eff("resistance", 160, 0),
                     glow(8.0, 120),
                     afflict(8.0, [("slowness", 120, 0)])]
                    + present("grimseer", "ancestral_drums", "aqua", "The ancestral drums answer!"),
                    "Ancestral Drums",
-                   "Beat the ancestral war-cadence to cleanse harmful effects on yourself, gain Regeneration II for 5s and Resistance I for 8s, and reveal and slow hostiles within 8 blocks (6s). Costs 25 Mana when Iron's Spellbooks is present. 35-second cooldown.",
-                   extra_conditions=[{"type": "runic_races:has_mana", "amount": 25}],
-                   resource="mana")),
+                   "Beat the ancestral war-cadence to cleanse harmful effects on yourself, gain Regeneration II for 5s and Resistance I for 8s, and reveal and slow (Slowness I) hostiles within 8 blocks for 6s. Costs 25 Mana when Iron's Spellbooks is present (free if absent). 35-second cooldown.",
+                   cost=("mana", 25))),
      ("spirit_speakers_calling",
       bundle("grimseer", "spirit_speakers_calling", "Spirit-Speaker's Calling",
-             "Gain +1 Heart and +12% magic damage, +12% spell damage (Iron's Spellbooks), and +15% max mana with 10% lower spell costs (Ars Nouveau). Ancestral spirits fortify both body and incantation.",
+             "+2 HP (+1 heart) and +12% magic damage; with optional spell mods, +12% spell damage (Iron's Spellbooks) and +15% max mana with 10% lower spell cost (Ars Nouveau).",
              [("health", health(2.0, "Grimseer Vitality")),
               ("magic", magic_bonus(0.12))])),
      ("burden_of_the_ancestors",
       bundle("grimseer", "burden_of_the_ancestors", "Burden of the Ancestors",
-             "Attack 10% slower in melee and take +20% damage from magic and wither sources. Walking between worlds leaves your spirit open to arcane backlash.",
+             "-10% melee attack speed and +20% damage taken from magic and wither sources. Walking between worlds leaves your spirit open to arcane backlash.",
              [("attack_speed", atk_spd(-0.10, "Grimseer Ritual Pace")),
               ("magic_wither_vuln", dmg_taken_type(["magic", "indirectMagic", "wither"], 0.20))])))
 
@@ -1331,24 +1367,23 @@ emit("direfang", "orcish", 803, 2,
      "Sun-bronzed outriders of Lutum's windswept savannas and badlands who run quarry to exhaustion. Direfangs thrive under wide skies and sprint with predatory speed, but burn through rations and chafe in cramped tunnels.",
      ("harriers_lunge",
       active_power("direfang", "harriers_lunge", 400,
-                   [consume_stamina(2),
-                    vel(z=0.95, y=0.25),
+                   [vel(z=0.95, y=0.25),
                     eff("speed", 100, 1),
                     eff("strength", 80, 0),
                     afflict(3.5, [("slowness", 60, 0)])]
                    + present("direfang", "harriers_lunge", "gold", "You bound after your quarry!"),
                    "Harrier's Lunge",
-                   "Surge forward in a low predator bound, gaining Speed II for 5s and Strength I for 4s while slowing nearby prey within 3.5 blocks (3s). Costs 2 Stamina when Feathers is present. 20-second cooldown.",
-                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 2}],
-                   resource="stamina")),
+                   "Surge forward in a low predator bound (requires being unmounted and awake), gaining Speed II for 5s and Strength I for 4s while hostiles within 3.5 blocks in sight receive Slowness I for 3s. Costs 2 Stamina when Feathers is present (free if absent). 20-second cooldown.",
+                   cost=("stamina", 2),
+                   require_movement=True)),
      ("outriders_stride",
       bundle("direfang", "outriders_stride", "Outrider's Stride",
-             "Gain +12% sprint speed, sense up to two hostile creatures in sight within 6 blocks, and earn +8% attack speed and +1 Armor in savannas, plains, and badlands.",
+             "+12% sprint speed, sense up to 2 hostiles in sight within 6 blocks, and gain +8% attack speed and +1 armor in savannas, plains, and badlands.",
              [("mechanics", racial_traits({"sprint_speed": 0.12, "sense_range": 6.0, "sense_targets": 2.0})),
               ("steppe_home", biome_aff("direfang", "outriders_stride", "runic_races:steppe_homes", asb=0.08, ab=1.0))])),
      ("caged_steppe_born",
       bundle("direfang", "caged_steppe_born", "Caged Steppe-Born",
-             "Consume 25% more hunger exhaustion, and suffer -10% mining speed and -8% movement speed deep underground without sky access.",
+             "+25% hunger exhaustion; deep underground (below Y=48 without sky access), suffer -10% mining speed and -8% movement speed.",
              [("hunger", exhaustion(0.25)),
               ("deep_mining", {"type": "origins:modify_break_speed",
                                "condition": {"type": "runic_races:racial_environment", "predicate": "deep_underground"},
@@ -1365,16 +1400,16 @@ emit("craghide", "orcish", 804, 3,
                     afflict(6.0, [("weakness", 120, 0)], knockback=0.55)]
                    + present("craghide", "warlords_bastion", "gold", "Your bastion holds the line!"),
                    "Warlord's Bastion",
-                   "Plant your feet and loose a war-bellow that grants Resistance II for 6s and Absorption II for 8s while knocking back and weakening hostiles within 6 blocks (6s). 38-second cooldown.")),
+                   "Plant your feet and loose a war-bellow that grants Resistance II for 6s and Absorption II for 8s while knocking back and afflicting hostiles within 6 blocks in sight with Weakness I for 6s. 38-second cooldown.")),
      ("titans_frame",
       bundle("craghide", "titans_frame", "Titan's Frame",
-             "Gain +2 Hearts, +2 Armor Toughness, and +40% knockback resistance. Few blows can budge a Craghide once planted.",
+             "+4 HP (+2 hearts), +2 armor toughness, and +40% knockback resistance. Few blows can budge a Craghide once planted.",
              [("health", health(4.0, "Craghide Vitality")),
               ("toughness", armor_toughness(2.0, "Craghide Toughness")),
               ("kb", kb_resist(0.40, "Craghide Poise"))])),
      ("ponderous_frame",
       bundle("craghide", "ponderous_frame", "Ponderous Frame",
-             "Move and swing 8% slower, swim 20% slower in water, and suffer -12% spell damage (Iron's Spellbooks) and -15% max mana with +12% spell cost (Ars Nouveau).",
+             "-8% movement speed, -8% attack speed, -20% swim speed; with optional spell mods, -12% spell damage (Iron's Spellbooks) and -15% max mana with +12% spell cost (Ars Nouveau).",
              [("speed", speed(-0.08, "Craghide Bulk")),
               ("attack_speed", atk_spd(-0.08, "Craghide Heft")),
               ("swim", swim_speed(-0.20, "Craghide Sinking"))])))
@@ -1384,15 +1419,19 @@ emit("sparkfinger", "goblinoid", 900, 3,
      "Soot-smudged sappers who jury-rig blackpowder snares and spring-loaded charges. Sparkfingers turn battlefields into minefields and shrug off their own blasts, though their wiry frames crumple in direct brawls.",
      ("rigged_charge",
       active_power("sparkfinger", "rigged_charge", 440,
-                   [place_trap(1200, kind="blast"),
-                    vel(z=-0.55, y=0.25),
+                   [vel(z=-0.55, y=0.25),
                     eff("speed", 60, 1)]
                    + present("sparkfinger", "rigged_charge", "yellow", "Blast snare primed!"),
                    "Rigged Charge",
-                   "Drop a rigged blast-snare at your feet and hop clear, gaining Speed II for 3s. Hostiles triggering the snare suffer blast damage, fire (4s), and Slowness II (4s). 22-second cooldown.")),
+                   "Prime a 60s blast snare underfoot and hop back with Speed II for 3s (requires unmounted dry replaceable footing; blocked placement preserves cooldown). Hostiles triggering the snare take 6 HP blast damage, 4s fire, and Slowness II (4s). 22-second cooldown.",
+                   require_movement=True,
+                   wrapper=lambda body: checked_place_trap(
+                       1200, kind="blast",
+                       success_action=body,
+                       denial_action=show_banner("message.runic_races.denied.trap_blocked", "red")))),
      ("blast_proof_singe",
       bundle("sparkfinger", "blast_proof_singe", "Blast-Proof Singe",
-             "Take 50% less explosion damage, move +10% faster, and suffer 25% less fall damage. Years of workshop mishaps taught you how to bounce.",
+             "50% less explosion damage taken, +10% movement speed, and 25% less fall damage taken. Years of workshop mishaps taught you how to bounce.",
              [("blast_resist", {"type": "origins:modify_damage_taken",
                                 "damage_condition": {"type": "origins:explosive"},
                                 "modifier": {"operation": "multiply_total_multiplicative", "value": -0.50}}),
@@ -1400,33 +1439,31 @@ emit("sparkfinger", "goblinoid", 900, 3,
               ("mechanics", racial_traits({"fall_reduction": 0.25}))])),
      ("scrappy_frame",
       bundle("sparkfinger", "scrappy_frame", "Scrappy Frame",
-             "Have 2 fewer Hearts, take +25% knockback, and deal 10% less melee damage. Gadgets and crossbows beat trading punches with giants.",
+             "-4 HP (-2 hearts), +25% knockback taken, and -10% melee damage. Gadgets and crossbows beat trading punches with giants.",
              [("health", health(-4.0, "Sparkfinger Frame")),
               ("melee", atk_dmg(-0.10, "Sparkfinger Grip"))])))
 
 emit("gloomskulk", "goblinoid", 901, 3,
      "Pale, bat-eared ambushers of Lutum's lightless mine-shafts and deep warrens. Gloomskulks strike swiftly from shadow and vanish in blinding soot, but wither under harsh noon sunlight.",
      ("smoke_skitter",
-      active_power("gloomskulk", "smoke_skitter", 480,
-                   [consume_stamina(2),
-                    afflict(4.0, [("blindness", 60, 0), ("slowness", 80, 0)]),
+      active_power("gloomskulk", "smoke_skitter", 600,
+                   [afflict(4.0, [("blindness", 60, 0), ("slowness", 80, 0)]),
                     eff("invisibility", 100, 0, False),
                     eff("speed", 100, 1, False)]
                    + present("gloomskulk", "smoke_skitter", "dark_green", "You vanish in blinding soot!"),
                    "Smoke Skitter",
-                   "Burst a soot-pellet that blinds (3s) and slows (4s) hostiles within 4 blocks while granting you Invisibility and Speed II for 5s. Costs 2 Stamina when Feathers is present. 24-second cooldown.",
-                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 2}],
-                   resource="stamina")),
+                   "Burst a soot-pellet that afflicts hostiles within 4 blocks in sight with Blindness I for 3s and Slowness I for 4s while granting you Invisibility I and Speed II for 5s. Costs 2 Stamina when Feathers is present (free if absent). 30-second cooldown.",
+                   cost=("stamina", 2))),
      ("warren_stalker",
       bundle("gloomskulk", "warren_stalker", "Warren Stalker",
-             "Gain +12% attack speed, +12% night movement speed, sense up to two hostile creatures in sight within 5 blocks, and +15% melee damage while in low light or darkness.",
+             "+12% attack speed, +12% movement speed during actual nighttime, sense up to 2 hostiles in sight within 5 blocks, and +15% melee damage in low light or darkness.",
              [("attack_speed", atk_spd(0.12, "Gloomskulk Quickness")),
               ("mechanics", racial_traits({"night_speed": 0.12, "sense_range": 5.0, "sense_targets": 2.0})),
               ("low_light_melee", cond_attr("minecraft:generic.attack_damage", "multiply_total", 0.15,
                                             "Warren Ambush", {"type": "runic_races:racial_environment", "predicate": "low_light"}))])),
      ("torch_shy",
       bundle("gloomskulk", "torch_shy", "Torch-Shy",
-             "Have 2 fewer Hearts, take +30% knockback, and suffer +20% damage in direct sunlight. A helmet, roof, night or rain shields your cave-bred eyes.",
+             "-4 HP (-2 hearts), +30% knockback taken, and +20% damage taken in direct sunlight (a helmet, roof, night, or rain shields your cave-bred eyes).",
              [("health", health(-4.0, "Gloomskulk Frame")),
               ("mechanics", racial_traits({"sun_extra": 0.20}))])))
 
@@ -1434,25 +1471,23 @@ emit("mirecap", "goblinoid", 902, 2,
      "Swamp-dwelling spore-brewers from Lutum's marshes and lush caverns. Mirecaps coat their blades in bog-venom and shrug off toxins, but fungal oils in their skin flare violently when scorched.",
      ("noxious_flask",
       active_power("mirecap", "noxious_flask", 520,
-                   [consume_mana(20),
-                    afflict(5.0, [("poison", 120, 1), ("weakness", 120, 0)]),
+                   [afflict(5.0, [("poison", 120, 1), ("weakness", 120, 0)]),
                     clear_cat("harmful"),
                     eff("regeneration", 120, 0)]
                    + present("mirecap", "noxious_flask", "green", "Noxious spores burst outward!"),
                    "Noxious Flask",
-                   "Shatter a spore-vial that poisons (6s) and weakens (6s) hostiles within 5 blocks while cleansing harmful effects and granting Regeneration I for 6s to yourself. Costs 20 Mana when Iron's Spellbooks is present. 26-second cooldown.",
-                   extra_conditions=[{"type": "runic_races:has_mana", "amount": 20}],
-                   resource="mana")),
+                   "Shatter a spore-vial that afflicts hostiles within 5 blocks in sight with Poison II and Weakness I for 6s while cleansing harmful effects and granting you Regeneration I for 6s. Costs 20 Mana when Iron's Spellbooks is present (free if absent). 26-second cooldown.",
+                   cost=("mana", 20))),
      ("bog_brewed_immunity",
       bundle("mirecap", "bog_brewed_immunity", "Bog-Brewed Immunity",
-             "Melee hits inflict Poison I (3s), you are immune to Poison and Hunger, gain +8% magic and spell damage, and move +10% faster in swamps, jungles, and lush caves.",
+             "Direct melee hits inflict Poison I (3s), immune to Poison and Hunger, +8% magic damage (+8% spell damage with Iron's Spellbooks), and +10% movement speed in swamps, jungles, and lush caves.",
              [("poison_imm", imm("poison")),
               ("hunger_imm", imm("hunger")),
               ("magic", magic_bonus(0.08)),
               ("bog_home", biome_aff("mirecap", "bog_brewed_immunity", "runic_races:bog_homes", sb=0.10))])),
      ("spore_tinder",
       bundle("mirecap", "spore_tinder", "Spore-Tinder",
-             "Have 1.5 fewer Hearts, take +25% knockback, and suffer +35% fire and lava damage. Volatile marsh oils ignite at the slightest spark.",
+             "-3 HP (-1.5 hearts), +25% knockback taken, and +35% fire and lava damage taken. Volatile marsh oils ignite at the slightest spark.",
              [("health", health(-3.0, "Mirecap Frame")),
               ("mechanics", racial_traits({"fire_extra": 0.35}))])))
 
@@ -1466,16 +1501,16 @@ emit("goldtooth", "goblinoid", 903, 2,
                     eff("haste", 160, 1)]
                    + present("goldtooth", "plunderers_gambit", "gold", "Glinting gold blinds the chase!"),
                    "Plunderer's Gambit",
-                   "Flick a dazzling glint-coin that reveals hostiles within 10 blocks (8s), staggers foes within 3.5 blocks with Slowness II (2.5s), and grants Speed III for 4s and Haste II for 8s. 25-second cooldown.")),
+                   "Flick a dazzling glint-coin that reveals hostiles within 10 blocks for 8s, afflicts hostiles within 3.5 blocks in sight with Slowness II (2.5s), and grants you Speed III for 4s and Haste II for 8s. 25-second cooldown.")),
      ("nose_for_shiny",
       bundle("goldtooth", "nose_for_shiny", "Nose for Shiny",
-             "Gain +1 Luck, +12% movement speed, and +15% block break speed. If something valuable is buried nearby, you'll unearth it first.",
+             "+1 Luck, +12% movement speed, and +15% block break speed. If something valuable is buried nearby, you'll unearth it first.",
              [("luck", luck(1.0, "Goldtooth Fortune")),
               ("speed", speed(0.12, "Goldtooth Fleetfoot")),
               ("mining", break_speed(0.15))])),
      ("greedy_burden",
       bundle("goldtooth", "greedy_burden", "Greedy Burden",
-             "Have 2 fewer Hearts, take +25% knockback, and take 15% more ordinary physical and projectile damage. Built to grab the loot and bolt—not to hold the line.",
+             "-4 HP (-2 hearts), +25% knockback taken, and +15% ordinary physical and projectile damage taken (magical damage is unaffected).",
              [("health", health(-4.0, "Goldtooth Frame")),
               ("mechanics", racial_traits({"physical_extra": 0.15}))])))
 
@@ -1483,24 +1518,22 @@ emit("hobgoblin", "goblinoid", 904, 2,
      "Taller, russet-skinned martial goblinoids who trade chaotic tinkering for lockstep formation drills. Hobgoblins rally allies and strike with disciplined precision, but shun wild magic and burn extra rations on the march.",
      ("cohort_command",
       active_power("hobgoblin", "cohort_command", 600,
-                   [consume_stamina(2),
-                    eff("absorption", 160, 0),
+                   [eff("absorption", 160, 0),
                     buff_allies(8.0, [("strength", 160, 0), ("speed", 160, 0)], include_self=True, players_only=True),
                     glow(8.0, 120)]
                    + present("hobgoblin", "cohort_command", "red", "Cohort, hold formation!"),
                    "Cohort Command",
-                   "Issue a tactical war-order granting yourself and nearby allied players (same team) Strength I and Speed I (8s), granting yourself 2 Absorption hearts for 8s, and marking hostiles within 8 blocks (6s). Costs 2 Stamina when Feathers is present. 30-second cooldown.",
-                   extra_conditions=[{"type": "runic_races:has_stamina", "amount": 2}],
-                   resource="stamina")),
+                   "Issue a tactical war-order granting yourself Absorption I for 8s, granting yourself and allied players in sight within 8 blocks Strength I and Speed I for 8s, and marking hostiles within 8 blocks for 6s. Costs 2 Stamina when Feathers is present (free if absent). 30-second cooldown.",
+                   cost=("stamina", 2))),
      ("formation_discipline",
       bundle("hobgoblin", "formation_discipline", "Formation Discipline",
-             "Gain +2 Armor, +10% attack speed, and +8% weapon damage, with full-sized poise (no small-frame knockback penalty). Drilled with blade, shield, and crossbow alike.",
+             "+2 armor, +10% attack speed, and +8% melee damage, with full-sized poise. Drilled with blade, shield, and crossbow alike.",
              [("armor", armor(2.0, "Hobgoblin Plate")),
               ("attack_speed", atk_spd(0.10, "Hobgoblin Drill")),
               ("melee", atk_dmg(0.08, "Hobgoblin Precision"))])),
      ("rigid_doctrine",
       bundle("hobgoblin", "rigid_doctrine", "Rigid Doctrine",
-             "Suffer -15% spell damage (Iron's Spellbooks), -15% max mana and +15% spell cost (Ars Nouveau), +15% magic damage taken, and +15% hunger exhaustion from relentless marching drills.",
+             "+15% magic damage taken and +15% hunger exhaustion; with optional spell mods, -15% spell damage (Iron's Spellbooks) and -15% max mana with +15% spell cost (Ars Nouveau).",
              [("magic_vuln", dmg_taken_type(["magic", "indirectMagic"], 0.15)),
               ("hunger", exhaustion(0.15))])))
 
@@ -1583,11 +1616,21 @@ print("Generated %d races across %d families; %d lang keys -> tools/race_lang.js
 
 if args.check:
     differences = []
+    expected_rel = set()
     for generated in sorted(OUTPUT.rglob("*.json")):
         relative = generated.relative_to(OUTPUT)
+        expected_rel.add(relative)
         shipped = REPO / relative
         if not shipped.exists() or json.loads(generated.read_text(encoding="utf-8")) != json.loads(shipped.read_text(encoding="utf-8")):
             differences.append(str(relative))
+    # Bidirectional check: also reject stray generated-tree files not emitted by this script.
+    for subdir in ("origins", "powers", "origin_layers"):
+        shipped_dir = REPO / "src/main/resources/data" / NS / subdir
+        if shipped_dir.is_dir():
+            for existing in sorted(shipped_dir.rglob("*.json")):
+                rel = existing.relative_to(REPO)
+                if rel not in expected_rel:
+                    differences.append("EXTRA:" + str(rel))
     temporary.cleanup()
     if differences:
         print("Semantic differences:\n" + "\n".join(differences))

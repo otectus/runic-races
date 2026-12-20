@@ -36,7 +36,7 @@ Runic Races uses three Forge TOML configuration files. All defaults are tuned fo
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `racialPvpControl` | Boolean | `false` | Allows 1.7.0 racial crowd-control effects (*Hornrush*, *Patient Ambush*, *Dominion Roar*, *Keening Cry*) to affect legal PvP player targets. Player effect durations are halved with a 3-second (`60`-tick) reapplication guard; bosses always resist control. |
+| `racialPvpControl` | Boolean | `false` | Allows racial crowd-control effects (*Hornrush*, *Patient Ambush*, *Dominion Roar*, *Keening Cry*, Valen's sprint shove, trap control, hostile AoE debuffs, and breath control riders) to affect legal PvP player targets. Player effect durations are halved with a shared 3-second (`60`-tick) reapplication guard; bosses (`#runic_races:racial_control_resistant`) always resist control. |
 
 ### `[integration]`
 
@@ -48,6 +48,7 @@ Each toggle controls an optional mod integration when that mod is installed. Dis
 | `ironsSpellbooks` | Boolean | `true` | Enables per-race Iron's Spellbooks spell damage multipliers. |
 | `curios` | Boolean | `true` | Enables family bonus Curios accessory slots (Necklace, Belt, Ring, Charm). |
 | `apotheosis` | Boolean | `true` | Enables per-race `generic.luck` modifiers. |
+| `apotheosisAdditivePassiveLuck` | Boolean | `false` | Opt-in legacy additive mode: when `true`, re-enables the older Apotheosis luck deltas on top of the passive `+1` Luck already granted by *Primian* (`+1.0`), *Runic One* (`+0.5`), *Changeling* (`-0.5`), and *Goldtooth* (`+1.0`). When `false` (default), those four races keep a single `+1` racial Luck baseline. |
 | `pehkui` | Boolean | `true` | Enables per-race Pehkui height/body scaling. |
 | `feathers` | Boolean | `true` | Enables racial `MAX_FEATHERS` pools (`12`–`28` vs `20` baseline). |
 
@@ -61,7 +62,7 @@ Each toggle controls an optional mod integration when that mod is installed. Dis
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `failClosedWhenResourceModMissing` | Boolean | `true` | Controls raw `runic_races:has_mana` / `has_stamina` conditions when Iron's Spellbooks or Feather's Mod is absent or fails reflection. `true` = raw checks return `false` (`0` resource); `false` = raw checks return `true` (infinite/free). Shipped powers wrap gates with `runic_races:resource_available` so they degrade to cooldown-only automatically either way. |
+| `failClosedWhenResourceModMissing` | Boolean | `true` | Controls raw `runic_races:has_mana` / `has_stamina` conditions when Iron's Spellbooks or Feather's Mod is absent or fails reflection. `true` = raw checks return `false` (`0` resource); `false` = raw checks return `true` (infinite/free). Shipped paid primaries use transactional `runic_races:paid_cast`, which falls back to cooldown-only on genuine absence and fails closed if a present provider is API-incompatible. |
 
 ### `[notifications]`
 
@@ -101,13 +102,18 @@ Each toggle controls an optional mod integration when that mod is installed. Dis
 |---|---|---|---|---|
 | `enabled` | Boolean | `true` | `true` / `false` | Master switch for both the Racial Cooldown HUD and State Rune overlay. |
 | `anchor` | Enum | `ABOVE_HOTBAR` | `ABOVE_HOTBAR`, `TOP_LEFT`, `TOP_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_RIGHT` | Screen corner or hotbar anchor for the HUD overlays. |
-| `offsetX` | Integer | `0` | `-400` – `400` | Horizontal pixel offset from the anchor. |
-| `offsetY` | Integer | `0` | `-400` – `400` | Vertical pixel offset from the anchor. |
-| `scale` | Double | `1.0` | `0.5` – `3.0` | Uniform scale multiplier for cooldown slots and state runes. |
-| `opacity` | Double | `1.0` | `0.0` – `1.0` | Opacity multiplier (`0.0` = hidden, `1.0` = solid). |
-| `minimalMode` | Boolean | `false` | `true` / `false` | Hides keybind hints and ability names, leaving icons and countdown timers only. |
-| `showNames` | Boolean | `false` | `true` / `false` | Shows ability names beneath each icon (ignored when `minimalMode = true`). |
-| `readyGlow` | Boolean | `true` | `true` / `false` | Pulses ready ability frames and plays a family-pitched chime on cooldown→ready transitions. |
+| `offsetX` | Integer | `0` | `-400` – `400` | Horizontal pixel offset applied once to the unified HUD composite. |
+| `offsetY` | Integer | `0` | `-400` – `400` | Vertical pixel offset applied once to the unified HUD composite. |
+| `safeMarginTop` | Integer | `0` | `0` – `200` | Extra safe viewport margin (px) along the top edge to clear mod HUD bars. |
+| `safeMarginBottom` | Integer | `0` | `0` – `200` | Extra safe viewport margin (px) along the bottom edge to clear mod HUD bars. |
+| `safeMarginLeft` | Integer | `0` | `0` – `200` | Extra safe viewport margin (px) along the left edge to clear mod HUD bars. |
+| `safeMarginRight` | Integer | `0` | `0` – `200` | Extra safe viewport margin (px) along the right edge to clear mod HUD bars. |
+| `scale` | Double | `1.0` | `0.5` – `3.0` | Uniform scale multiplier for the unified cooldown/status/rune HUD. |
+| `opacity` | Double | `1.0` | `0.0` – `1.0` | Opacity multiplier applied across icons, frames, clock-wipe mask, pulses, text, and state runes (`0.0` = hidden, `1.0` = solid). |
+| `minimalMode` | Boolean | `false` | `true` / `false` | Hides keybind hints and ability names while keeping the cooldown clock-wipe mask and ceiling seconds remaining. |
+| `showNames` | Boolean | `false` | `true` / `false` | Shows translated ability names beneath each icon (ignored when `minimalMode = true`). |
+| `readyGlow` | Boolean | `true` | `true` / `false` | Pulses ready ability frames and draws a brief white flash on genuine cooldown→ready transitions (visual only). |
+| `readySound` | Boolean | `true` | `true` / `false` | Plays the family-pitched ready chime (`0.6` volume) on genuine cooldown→ready transitions, independent of `readyGlow`. Existing configs upgrading from `readyGlow = false` migrate to `readySound = false` automatically. |
 
 ### `[ambient]`
 
@@ -134,5 +140,5 @@ Each toggle controls an optional mod integration when that mod is installed. Dis
 | `cameraShake` | Boolean | `true` | `true` / `false` | Allows signature impacts and landings to shake the camera. |
 | `screenCueIntensity` | Double | `1.0` | `0.0` – `1.0` | Scales screen-overlay opacity, camera shake amplitude, and FOV kick intensity (`0.0` = off). |
 | `heavyEffects` | Boolean | `true` | `true` / `false` | Renders extra client particle spirals on mythic cues (*Nine Lives*, *Reaper Revival*) and full breath detail. |
-| `simpleCues` | Boolean | `false` | `true` / `false` | Replaces textured vignettes, rime, and wobbling heat haze with simple flat edge bars for low distraction. |
+| `simpleCues` | Boolean | `false` | `true` / `false` | Draws restrained flat edge indicators instead of textured radial vignettes, rime, wobbling heat haze, or full-screen bursts for low distraction. |
 | `fovEffects` | Boolean | `true` | `true` / `false` | Enables dynamic FOV nudges (breath push-out, impact punch-in), clamped to `±6%`. |

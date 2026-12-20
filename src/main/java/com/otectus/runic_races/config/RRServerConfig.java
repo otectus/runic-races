@@ -10,6 +10,7 @@ public class RRServerConfig {
     public static final ForgeConfigSpec.BooleanValue IRONS_SPELLS_INTEGRATION;
     public static final ForgeConfigSpec.BooleanValue CURIOS_INTEGRATION;
     public static final ForgeConfigSpec.BooleanValue APOTHEOSIS_INTEGRATION;
+    public static final ForgeConfigSpec.BooleanValue APOTHEOSIS_ADDITIVE_PASSIVE_LUCK;
     public static final ForgeConfigSpec.BooleanValue PEHKUI_INTEGRATION;
     public static final ForgeConfigSpec.BooleanValue FEATHERS_INTEGRATION;
 
@@ -55,8 +56,13 @@ public class RRServerConfig {
                 .comment("Enable Curios integration (slot grants, affinity bonuses)")
                 .define("curios", true);
         APOTHEOSIS_INTEGRATION = builder
-                .comment("Enable Apotheosis integration (Forge Blessing, Appraise, loot modifiers)")
+                .comment("Enable Apotheosis integration (loot luck modifiers from RaceRegistry)")
                 .define("apotheosis", true);
+        APOTHEOSIS_ADDITIVE_PASSIVE_LUCK = builder
+                .comment("Opt-in legacy additive Luck deltas for the four races whose passives already grant +1 Luck",
+                        "(Primian +1.0, Runic One +0.5, Changeling -0.5, Goldtooth +1.0). Default false keeps one unified",
+                        "+1 baseline racial Luck whether Apotheosis is present or absent (RR-020).")
+                .define("apotheosisAdditivePassiveLuck", false);
         PEHKUI_INTEGRATION = builder
                 .comment("Enable Pehkui integration (racial height scaling)")
                 .define("pehkui", true);

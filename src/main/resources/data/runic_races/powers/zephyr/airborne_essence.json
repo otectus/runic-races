@@ -19,7 +19,7 @@
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,

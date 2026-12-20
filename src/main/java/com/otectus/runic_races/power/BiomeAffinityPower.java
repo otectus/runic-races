@@ -105,7 +105,7 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
                         Codec.DOUBLE.optionalFieldOf("damage_penalty", 0.0).forGetter(Configuration::damagePenalty),
                         Codec.DOUBLE.optionalFieldOf("attack_speed_bonus", 0.0).forGetter(Configuration::attackSpeedBonus),
                         Codec.DOUBLE.optionalFieldOf("armor_bonus", 0.0).forGetter(Configuration::armorBonus),
-                        Codec.INT.optionalFieldOf("check_interval", 20).forGetter(Configuration::checkInterval)
+                        Codec.intRange(1, 72000).optionalFieldOf("check_interval", 20).forGetter(Configuration::checkInterval)
                 ).apply(instance, Configuration::new)
         );
 
@@ -127,9 +127,12 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
 
         private static DataResult<Configuration> validate(Configuration config) {
             for (Optional<String> tag : List.of(config.homeBiomeTag, config.hostileBiomeTag)) {
-                if (tag.isPresent() && ResourceLocation.tryParse(tag.get()) == null) {
+                if (tag.isPresent() && (tag.get().isBlank() || ResourceLocation.tryParse(tag.get()) == null)) {
                     return DataResult.error(() -> "biome_affinity: malformed biome tag '" + tag.get() + "'");
                 }
+            }
+            if (config.checkInterval < 1) {
+                return DataResult.error(() -> "biome_affinity: check_interval must be >= 1, got " + config.checkInterval);
             }
             for (double value : new double[]{config.speedBonus, config.damageBonus, config.speedPenalty,
                     config.damagePenalty, config.attackSpeedBonus, config.armorBonus}) {
@@ -146,31 +149,22 @@ public class BiomeAffinityPower extends PowerFactory<BiomeAffinityPower.Configur
          * each other. Identical configs share modifiers — intended idempotency.
          */
         public UUID modifierUuid(String role) {
-            if ("home_attack_speed".equals(role) || "home_armor".equals(role)) {
-                return extendedUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus,
-                        speedPenalty, damagePenalty, attackSpeedBonus, armorBonus);
-            }
-            return legacyUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus, speedPenalty, damagePenalty);
+            return PowerModifierUuids.biomeUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus,
+                    speedPenalty, damagePenalty, attackSpeedBonus, armorBonus);
         }
     }
 
-    // Kept byte-for-byte: persisted/stacked modifier identity depends on this exact key.
     private static UUID legacyUuid(String role, Optional<String> homeBiomeTag, Optional<String> hostileBiomeTag,
                                    double speedBonus, double damageBonus, double speedPenalty, double damagePenalty) {
-        String key = "runic_races:biome_affinity:" + role
-                + ":" + homeBiomeTag.orElse("") + ":" + hostileBiomeTag.orElse("")
-                + ":" + speedBonus + ":" + damageBonus + ":" + speedPenalty + ":" + damagePenalty;
-        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+        return PowerModifierUuids.biomeUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus,
+                speedPenalty, damagePenalty, 0.0, 0.0);
     }
 
     private static UUID extendedUuid(String role, Optional<String> homeBiomeTag, Optional<String> hostileBiomeTag,
                                      double speedBonus, double damageBonus, double speedPenalty, double damagePenalty,
                                      double attackSpeedBonus, double armorBonus) {
-        String key = "runic_races:biome_affinity:" + role
-                + ":" + homeBiomeTag.orElse("") + ":" + hostileBiomeTag.orElse("")
-                + ":" + speedBonus + ":" + damageBonus + ":" + speedPenalty + ":" + damagePenalty
-                + ":" + attackSpeedBonus + ":" + armorBonus;
-        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+        return PowerModifierUuids.biomeUuid(role, homeBiomeTag, hostileBiomeTag, speedBonus, damageBonus,
+                speedPenalty, damagePenalty, attackSpeedBonus, armorBonus);
     }
 
     private static Derived derive(Optional<String> homeBiomeTag, double speedBonus, double damageBonus,

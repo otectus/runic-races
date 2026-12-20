@@ -51,6 +51,8 @@ public class C2SBackToFamilyPacket {
             }
 
             container.setOrigin(RaceHelper.FAMILY_LAYER, RaceHelper.EMPTY_ORIGIN);
+            RaceHelper.invalidateServer(player.getUUID());
+            com.otectus.runic_races.ability.AbilityService.reconcileIdentity(player);
             container.synchronize();
             // Explicit immediate sync so the client's optimistic clear is confirmed before
             // the player's next choice can possibly be answered.

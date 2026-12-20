@@ -9,7 +9,7 @@
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,
@@ -47,84 +47,72 @@
       "compare_to": 0
     },
     "entity_action": {
-      "type": "origins:if_else",
-      "condition": {
-        "type": "origins:or",
-        "conditions": [
-          {
-            "type": "runic_races:resource_available",
-            "resource": "stamina",
-            "inverted": true
-          },
-          {
-            "type": "runic_races:has_stamina",
-            "amount": 2
-          }
-        ]
-      },
-      "if_action": {
-        "type": "origins:and",
-        "actions": [
-          {
-            "type": "runic_races:consume_stamina",
-            "amount": 2
-          },
-          {
-            "type": "origins:add_velocity",
-            "x": 0.0,
-            "y": 0.25,
-            "z": 0.95,
-            "space": "local"
-          },
-          {
-            "type": "origins:apply_effect",
-            "effect": {
-              "effect": "minecraft:speed",
-              "duration": 100,
-              "amplifier": 1,
-              "is_ambient": false,
-              "show_particles": true,
-              "show_icon": true
-            }
-          },
-          {
-            "type": "origins:apply_effect",
-            "effect": {
-              "effect": "minecraft:strength",
-              "duration": 80,
-              "amplifier": 0,
-              "is_ambient": false,
-              "show_particles": true,
-              "show_icon": true
-            }
-          },
-          {
-            "type": "runic_races:afflict_hostiles",
-            "radius": 3.5,
-            "effects": [
-              {
-                "effect": "minecraft:slowness",
-                "duration_ticks": 60,
-                "amplifier": 0
+      "type": "runic_races:safe_velocity",
+      "success_action": {
+        "type": "runic_races:paid_cast",
+        "resource": "stamina",
+        "amount": 2,
+        "cooldown_resource": "runic_races:direfang/harriers_lunge_cooldown_timer",
+        "success_action": {
+          "type": "origins:and",
+          "actions": [
+            {
+              "type": "origins:add_velocity",
+              "x": 0.0,
+              "y": 0.25,
+              "z": 0.95,
+              "space": "local"
+            },
+            {
+              "type": "origins:apply_effect",
+              "effect": {
+                "effect": "minecraft:speed",
+                "duration": 100,
+                "amplifier": 1,
+                "is_ambient": false,
+                "show_particles": true,
+                "show_icon": true
               }
-            ]
-          },
-          {
-            "type": "runic_races:signature_presentation",
-            "key": "DIREFANG_HARRIERS_LUNGE"
-          },
-          {
-            "type": "origins:change_resource",
-            "resource": "runic_races:direfang/harriers_lunge_cooldown_timer",
-            "change": 400
-          }
-        ]
-      },
-      "else_action": {
-        "type": "runic_races:show_banner",
-        "translation_key": "message.runic_races.ability.no_stamina_ability",
-        "color": "red",
-        "bold": true
+            },
+            {
+              "type": "origins:apply_effect",
+              "effect": {
+                "effect": "minecraft:strength",
+                "duration": 80,
+                "amplifier": 0,
+                "is_ambient": false,
+                "show_particles": true,
+                "show_icon": true
+              }
+            },
+            {
+              "type": "runic_races:afflict_hostiles",
+              "radius": 3.5,
+              "effects": [
+                {
+                  "effect": "minecraft:slowness",
+                  "duration_ticks": 60,
+                  "amplifier": 0
+                }
+              ]
+            },
+            {
+              "type": "runic_races:signature_presentation",
+              "key": "DIREFANG_HARRIERS_LUNGE"
+            },
+            {
+              "type": "origins:change_resource",
+              "resource": "runic_races:direfang/harriers_lunge_cooldown_timer",
+              "change": 400
+            }
+          ]
+        },
+        "denial_action": {
+          "type": "runic_races:show_banner",
+          "translation_key": "message.runic_races.ability.no_stamina_ability",
+          "color": "red",
+          "bold": true
+        }
       }
     }
   }

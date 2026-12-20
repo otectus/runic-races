@@ -66,6 +66,9 @@ public class RunicRacesMod {
 
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, RRCommonConfig.SPEC, "runic_races/runic_races-common.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, RRServerConfig.SPEC, "runic_races/runic_races-server.toml");
+        if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient()) {
+            RRClientConfig.detectLegacyReadySoundSilent(net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get());
+        }
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, RRClientConfig.SPEC, "runic_races/runic_races-client.toml");
 
         LOGGER.info("[RunicRaces] Mod constructor complete — power factories registered");

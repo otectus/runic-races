@@ -130,6 +130,40 @@ public final class StaminaHelper {
     }
 
     /**
+     * Atomically checks and spends stamina for transactional paid casts (RR-009).
+     * Only genuine mod absence returns {@link com.otectus.runic_races.action.PaidCastAction.SpendResult#ABSENT};
+     * a present-but-incompatible provider fails closed with {@code INCOMPATIBLE}.
+     */
+    public static com.otectus.runic_races.action.PaidCastAction.SpendResult trySpendStamina(Entity entity, int amount) {
+        if (!FEATHERS_LOADED) {
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.ABSENT;
+        }
+        if (GET_FEATHERS == null || SPEND_FEATHERS == null || incompatible) {
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.INCOMPATIBLE;
+        }
+        if (!(entity instanceof ServerPlayer player) || amount <= 0) {
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.FAILED;
+        }
+        try {
+            int current = (int) GET_FEATHERS.invoke(null, player);
+            if (current < amount) {
+                return com.otectus.runic_races.action.PaidCastAction.SpendResult.INSUFFICIENT;
+            }
+            boolean spent = (boolean) SPEND_FEATHERS.invoke(null, player, amount);
+            return spent
+                    ? com.otectus.runic_races.action.PaidCastAction.SpendResult.SPENT
+                    : com.otectus.runic_races.action.PaidCastAction.SpendResult.FAILED;
+        } catch (InvocationTargetException e) {
+            warnFailure(e.getCause() != null ? e.getCause() : e);
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.FAILED;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            incompatible = true;
+            warnFailure(e);
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.INCOMPATIBLE;
+        }
+    }
+
+    /**
      * Checks if the player has at least {@code amount} feathers.
      * Returns true if Feather's is not installed (graceful degradation).
      */

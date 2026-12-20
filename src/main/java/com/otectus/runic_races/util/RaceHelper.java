@@ -21,17 +21,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class RaceHelper {
 
-    /**
-     * Within-tick memo for {@link #getRaceId(Player)}. The race lookup is hit by several
-     * unrelated subscribers in the same tick (the per-player state watcher, integration
-     * events, client ambience). This dedupes those to a single Origins capability resolve
-     * per player per game-tick. It deliberately never caches across ticks, so an origin
-     * change is reflected on the very next tick — there is no stale-race window.
-     *
-     * Keyed by UUID, with one map per logical side so an integrated client and server
-     * sharing a JVM never evict each other. Concurrent because both logical
-     * sides may query on their own threads. Cleared on logout via {@link #invalidate(UUID)}.
-     */
     private record RaceMemo(long tick, boolean client, ResourceLocation raceId) {}
 
     private static final Map<UUID, RaceMemo> SERVER_MEMO = new ConcurrentHashMap<>();
@@ -43,24 +32,16 @@ public class RaceHelper {
     public static final ResourceKey<OriginLayer> RACE_LAYER = ResourceKey.create(
             OriginsDynamicRegistries.LAYERS_REGISTRY, new ResourceLocation(RunicRacesMod.MOD_ID, "race"));
 
-    /**
-     * Origins' sentinel for "no origin chosen on this layer". {@code IOriginContainer.hasOrigin}
-     * treats a layer holding this key exactly like an unset one, so writing it un-chooses a layer.
-     */
+    /** Origins' sentinel for "no origin chosen on this layer". */
     public static final ResourceKey<Origin> EMPTY_ORIGIN = ResourceKey.create(
             OriginsDynamicRegistries.ORIGINS_REGISTRY, new ResourceLocation("origins", "empty"));
 
-    /**
-     * Get the configured Pehkui scale for a race. Returns 1.0 for unknown/null races.
-     */
     public static float getRaceScale(String raceName) {
         if (raceName == null) return 1.0f;
         return RaceRegistry.getScale(raceName);
     }
 
-    /**
-     * Get the player's current race ID (e.g. "runic_races:dark_elf").
-     */
+    /** Get the player's current race ID (memoized within the current game tick). */
     public static Optional<ResourceLocation> getRaceId(Player player) {
         long tick = player.level().getGameTime();
         boolean client = player.level().isClientSide();
@@ -77,26 +58,57 @@ public class RaceHelper {
         return Optional.ofNullable(resolved);
     }
 
-    /** Uncached Origins capability resolve — returns null if the player has no Runic race. */
+    /**
+     * Authoritative fresh resolution bypassing the within-tick memo (RR-005).
+     * Refreshes the side-specific memo with the resolved value.
+     */
+    public static Optional<ResourceLocation> getRaceIdFresh(Player player) {
+        long tick = player.level().getGameTime();
+        boolean client = player.level().isClientSide();
+        ResourceLocation resolved = resolveRaceId(player);
+        (client ? CLIENT_MEMO : SERVER_MEMO).put(player.getUUID(), new RaceMemo(tick, client, resolved));
+        return Optional.ofNullable(resolved);
+    }
+
+    public static Optional<String> getRaceNameFresh(Player player) {
+        return getRaceIdFresh(player).map(ResourceLocation::getPath);
+    }
+
+    /**
+     * Uncached Origins capability resolve — returns null if the player has no recognized Runic race.
+     *
+     * <p>RR-005 contract: reads {@link #RACE_LAYER} explicitly and accepts recognized local races only.
+     * When {@link #RACE_LAYER} is present on the container but explicitly empty (e.g. during selection
+     * or after a Heritage Orb clear), never falls back to other layers. Fallback to other layers is
+     * permitted only for migrated saves where {@link #RACE_LAYER} is genuinely absent from the map.
+     */
     private static ResourceLocation resolveRaceId(Player player) {
         try {
             IOriginContainer container = IOriginContainer.get(player).orElse(null);
             if (container == null) return null;
 
-            // The player holds TWO runic_races origins (family_* on the family layer, the
-            // race on the race layer) and getOrigins() has no defined iteration order, so
-            // the race layer must be read explicitly — never "first runic_races origin".
-            ResourceKey<Origin> raceOrigin = container.getOrigin(RACE_LAYER);
-            if (raceOrigin != null && raceOrigin.location().getNamespace().equals(RunicRacesMod.MOD_ID)) {
-                return raceOrigin.location();
+            Map<ResourceKey<OriginLayer>, ResourceKey<Origin>> origins = container.getOrigins();
+            if (origins.containsKey(RACE_LAYER)) {
+                ResourceKey<Origin> raceOrigin = container.getOrigin(RACE_LAYER);
+                if (raceOrigin == null || EMPTY_ORIGIN.equals(raceOrigin)) {
+                    return null;
+                }
+                ResourceLocation loc = raceOrigin.location();
+                if (RunicRacesMod.MOD_ID.equals(loc.getNamespace())
+                        && RaceRegistry.get(loc.getPath()).isPresent()) {
+                    return loc;
+                }
+                return null;
             }
 
-            // Fallback for datapacks that move the races onto another layer.
-            Map<ResourceKey<OriginLayer>, ResourceKey<Origin>> origins = container.getOrigins();
+            // Fallback strictly for migrated/custom saves where runic_races:race layer itself is absent.
             for (ResourceKey<Origin> origin : origins.values()) {
-                if (origin.location().getNamespace().equals(RunicRacesMod.MOD_ID)
-                        && !origin.location().getPath().startsWith("family_")) {
-                    return origin.location();
+                if (origin == null || EMPTY_ORIGIN.equals(origin)) continue;
+                ResourceLocation loc = origin.location();
+                if (RunicRacesMod.MOD_ID.equals(loc.getNamespace())
+                        && !loc.getPath().startsWith("family_")
+                        && RaceRegistry.get(loc.getPath()).isPresent()) {
+                    return loc;
                 }
             }
         } catch (Exception e) {
@@ -105,47 +117,58 @@ public class RaceHelper {
         return null;
     }
 
-    /** Drop any memoized race for a player (call on logout to avoid UUID accumulation). */
+    /** Drop memoized race on both sides (legacy helper). */
     public static void invalidate(UUID playerId) {
         SERVER_MEMO.remove(playerId);
         CLIENT_MEMO.remove(playerId);
     }
 
-    /** Drop every memoized race (server shutdown, client disconnect). */
+    /** Drop server-side memo for one player. */
+    public static void invalidateServer(UUID playerId) {
+        SERVER_MEMO.remove(playerId);
+    }
+
+    /** Drop client-side memo for one player (e.g. remote player leaves tracking). */
+    public static void invalidateClient(UUID playerId) {
+        CLIENT_MEMO.remove(playerId);
+    }
+
+    /** Drop server-side memos only (server stopping). */
+    public static void clearServer() {
+        SERVER_MEMO.clear();
+    }
+
+    /** Drop client-side memos only (client disconnect / level unload — never touches integrated server). */
+    public static void clearClient() {
+        CLIENT_MEMO.clear();
+    }
+
+    /** Drop every memoized race on both sides. */
     public static void clearAll() {
         SERVER_MEMO.clear();
         CLIENT_MEMO.clear();
     }
 
-    /** Server-side memo entries (diagnostics). */
     public static int serverMemoCount() {
         return SERVER_MEMO.size();
     }
 
-    /**
-     * Get just the race name (e.g. "dark_elf" from "runic_races:dark_elf").
-     */
+    public static int clientMemoCount() {
+        return CLIENT_MEMO.size();
+    }
+
     public static Optional<String> getRaceName(Player player) {
         return getRaceId(player).map(ResourceLocation::getPath);
     }
 
-    /**
-     * Check if the player has a specific race.
-     */
     public static boolean isRace(Player player, String raceName) {
         return getRaceName(player).map(name -> name.equals(raceName)).orElse(false);
     }
 
-    /**
-     * Check if the player belongs to a race family.
-     */
     public static boolean isFamily(Player player, String family) {
         return getRaceName(player).map(name -> getRaceFamily(name).equals(family)).orElse(false);
     }
 
-    /**
-     * Get the family for a race name.
-     */
     public static String getRaceFamily(String raceName) {
         return RaceRegistry.getFamily(raceName);
     }

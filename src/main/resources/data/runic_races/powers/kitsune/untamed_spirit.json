@@ -14,15 +14,8 @@
   "daylight": {
     "type": "origins:modify_damage_taken",
     "condition": {
-      "type": "origins:and",
-      "conditions": [
-        {
-          "type": "origins:exposed_to_sun"
-        },
-        {
-          "type": "origins:daytime"
-        }
-      ]
+      "type": "runic_races:racial_environment",
+      "predicate": "sunlight"
     },
     "modifier": {
       "operation": "multiply_total_multiplicative",

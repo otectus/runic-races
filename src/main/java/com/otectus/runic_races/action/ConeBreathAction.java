@@ -1,15 +1,23 @@
 package com.otectus.runic_races.action;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.otectus.runic_races.ability.AbilityService;
+import com.otectus.runic_races.ability.RacialDamageSource;
+import com.otectus.runic_races.ability.TargetPolicy;
 import com.otectus.runic_races.config.RRServerConfig;
-import com.otectus.runic_races.util.Hostility;
+import com.otectus.runic_races.diagnostics.RRMetrics;
+import com.otectus.runic_races.network.NetworkHandler;
+import com.otectus.runic_races.network.S2CBreathVfxPacket;
 import com.otectus.runic_races.registry.ModParticles;
+import com.otectus.runic_races.util.Hostility;
 import io.github.edwinmindcraft.apoli.api.IDynamicFeatureConfiguration;
 import io.github.edwinmindcraft.apoli.api.power.factory.EntityAction;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -22,32 +30,12 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Custom Apoli entity action: forward-cone "breath weapon" aligned to the caster's
- * look vector. Any {@link LivingEntity} whose position lies within {@code range} metres
- * and within {@code half_angle_degrees} of the look direction takes {@code damage} points
- * and is affected by the configured {@code element}. Fills the cone with element-themed
- * particles.
- * <p>
- * The {@code element} controls particles and the on-hit rider effect:
- * <ul>
- *   <li>{@code fire} — ignite for {@code fire_seconds} (default; legacy behavior)</li>
- *   <li>{@code frost} — freeze ticks + Slowness</li>
- *   <li>{@code water} — knockback + Slowness</li>
- *   <li>{@code earth} — Mining Fatigue + Slowness</li>
- *   <li>{@code shock} — brief stun (Slowness IV) + Glowing</li>
- *   <li>{@code wind} — Levitation + strong knockback</li>
- * </ul>
- * JSON usage:
- * <pre>
- * {
- *   "type": "runic_races:cone_breath",
- *   "range": 7.0,
- *   "half_angle_degrees": 22.0,
- *   "damage": 6.0,
- *   "fire_seconds": 8,
- *   "element": "fire"
- * }
- * </pre>
+ * Custom Apoli entity action: forward-cone draconic breath weapon (RR-021).
+ *
+ * <p>Physical cone hits unprotected neutral mobs and legal threats within sight, while
+ * protecting allies, pets, spectators, and PvP-off players. Ordinary legal damage runs
+ * independent of {@code racialPvpControl}; control riders (Slowness, Mining Fatigue,
+ * Levitation, knockback) route through {@link AbilityService#controlEffects}.
  */
 public class ConeBreathAction extends EntityAction<ConeBreathAction.Configuration> {
 
@@ -69,8 +57,8 @@ public class ConeBreathAction extends EntityAction<ConeBreathAction.Configuratio
     }
 
     private static final Codec<Element> ELEMENT_CODEC = Codec.STRING.comapFlatMap(s -> {
-        try { return com.mojang.serialization.DataResult.success(Element.valueOf(s.toUpperCase(Locale.ROOT))); }
-        catch (IllegalArgumentException ex) { return com.mojang.serialization.DataResult.error(() -> "Unknown breath element: " + s); }
+        try { return DataResult.success(Element.valueOf(s.toUpperCase(Locale.ROOT))); }
+        catch (IllegalArgumentException ex) { return DataResult.error(() -> "Unknown breath element: " + s); }
     }, Element::serialName);
 
     public record Configuration(
@@ -107,26 +95,25 @@ public class ConeBreathAction extends EntityAction<ConeBreathAction.Configuratio
 
         ParticleOptions secondary = secondaryParticle(config.element());
 
-        // Broadcast one snapshot; clients animate the 16-tick torrent locally.
-        // Damage remains one instantaneous cone, using this same origin and aim.
         double density = RRServerConfig.BREATH_PARTICLE_DENSITY.get();
         boolean skipSecondary = density < 0.5;
         if (density > 0) {
-            com.otectus.runic_races.network.NetworkHandler.sendNear(level, origin, 64,
-                    new com.otectus.runic_races.network.S2CBreathVfxPacket(caster.getId(),
+            NetworkHandler.sendNear(level, origin, 64,
+                    new S2CBreathVfxPacket(caster.getId(),
                             level.dimension().location(), config.element(), origin, look,
                             range, config.halfAngleDegrees(), density));
         }
 
-        // Gather candidate living entities in a bounding box that contains the cone.
+        ServerPlayer serverCaster = caster instanceof ServerPlayer sp ? sp : null;
         AABB box = new AABB(origin, origin.add(look.scale(range)))
                 .inflate(range * Math.sin(Math.toRadians(config.halfAngleDegrees())) + 1.0);
-        // Breath is a physical cone: it deliberately hits neutral and passive mobs
-        // (aim discipline is the counterplay), but never teammates or owned pets.
+        // Physical cone: hits unprotected neutral/hostile targets, never teammates, pets, spectators, or PvP-off players.
         List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != caster && e.isAlive() && !Hostility.isProtectedAlly(caster, e));
+                e -> e != caster && e.isAlive() && !e.isSpectator()
+                        && (serverCaster != null ? TargetPolicy.aimed(serverCaster, e) : !Hostility.isProtectedAlly(caster, e)));
+        RRMetrics.add(RRMetrics.Counter.CANDIDATES_SCANNED, candidates.size());
 
-        DamageSource source = new com.otectus.runic_races.ability.RacialDamageSource(caster, false);
+        DamageSource source = new RacialDamageSource(caster, false);
         int impactBursts = 0;
         for (LivingEntity target : candidates) {
             Vec3 toTarget = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(origin);
@@ -135,13 +122,14 @@ public class ConeBreathAction extends EntityAction<ConeBreathAction.Configuratio
 
             double cosAngle = toTarget.normalize().dot(look);
             if (cosAngle < halfAngleCos) continue;
-            if (!com.otectus.runic_races.ability.TargetPolicy.visible(caster, target)) continue;
-            float before = target.getHealth() + target.getAbsorptionAmount();
-            if (!target.hurt(source, config.damage()) || target.getHealth() + target.getAbsorptionAmount() >= before) continue;
-            applyElementRider(config.element(), target, look, config.fireSeconds());
+            if (!TargetPolicy.visible(caster, target)) continue;
 
-            // Small on-hit burst so the breath visibly "lands" — capped at 4 targets
-            // to respect the budget in crowds.
+            float before = target.getHealth() + target.getAbsorptionAmount();
+            if (!target.hurt(source, config.damage()) || target.getHealth() + target.getAbsorptionAmount() >= before) {
+                continue;
+            }
+            applyElementRider(serverCaster, caster, config.element(), target, look, config.fireSeconds());
+
             if (!skipSecondary && impactBursts < 4) {
                 impactBursts++;
                 level.sendParticles(secondary,
@@ -155,45 +143,50 @@ public class ConeBreathAction extends EntityAction<ConeBreathAction.Configuratio
 
     private static ParticleOptions secondaryParticle(Element element) {
         return switch (element) {
-            // Drifting ember flakes make fire breath read as dragonfire, not a campfire.
             case FIRE -> ModParticles.EMBER_SCALE.get();
-            // Crystalline rime motes give frost breath a glitter the snowball item lacked.
             case FROST -> ModParticles.FROST_MOTE.get();
-            // Splashes remain visible out of water, unlike bubble-column particles.
             case WATER -> ParticleTypes.SPLASH;
-            // Stone chips tumble out of the seismic wave with real physics.
             case EARTH -> ModParticles.ROCK_CHIP.get();
             case SHOCK -> ParticleTypes.CRIT;
             case WIND -> ParticleTypes.POOF;
         };
     }
 
-    private static void applyElementRider(Element element, LivingEntity target, Vec3 look, int fireSeconds) {
+    private static void applyElementRider(ServerPlayer serverCaster, LivingEntity caster,
+                                          Element element, LivingEntity target, Vec3 look, int fireSeconds) {
         switch (element) {
             case FIRE -> {
                 if (fireSeconds > 0) target.setSecondsOnFire(fireSeconds);
             }
             case FROST -> {
-                // Push frozen ticks past the freeze-damage threshold (default 140).
                 target.setTicksFrozen(target.getTicksFrozen() + 140);
-                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2));
+                applyControl(serverCaster, caster, target, List.of(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2)), 0.0, look);
             }
-            case WATER -> {
-                target.knockback(0.6, -look.x, -look.z);
-                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
-            }
-            case EARTH -> {
-                target.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 120, 2));
-                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2));
-            }
+            case WATER -> applyControl(serverCaster, caster, target,
+                    List.of(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1)), 0.6, look);
+            case EARTH -> applyControl(serverCaster, caster, target,
+                    List.of(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 120, 2),
+                            new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2)), 0.0, look);
             case SHOCK -> {
-                target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 4));
-                target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80, 0));
+                // Glowing reveal is independent of crowd control; Slowness IV routes through control policy.
+                target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80, 0), caster);
+                applyControl(serverCaster, caster, target, List.of(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 4)), 0.0, look);
             }
-            case WIND -> {
-                target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 30, 0));
-                target.knockback(1.0, -look.x, -look.z);
+            case WIND -> applyControl(serverCaster, caster, target,
+                    List.of(new MobEffectInstance(MobEffects.LEVITATION, 30, 0)), 1.0, look);
+        }
+    }
+
+    private static void applyControl(ServerPlayer serverCaster, LivingEntity caster, LivingEntity target,
+                                     List<MobEffectInstance> effects, double knockback, Vec3 look) {
+        if (serverCaster != null) {
+            boolean applied = AbilityService.controlEffects(serverCaster, target, effects, false);
+            if (applied && knockback > 0.0 && target.isAlive()) {
+                target.knockback(knockback, -look.x, -look.z);
             }
+        } else {
+            for (MobEffectInstance inst : effects) target.addEffect(inst, caster);
+            if (knockback > 0.0 && target.isAlive()) target.knockback(knockback, -look.x, -look.z);
         }
     }
 }

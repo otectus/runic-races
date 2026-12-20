@@ -19,4 +19,4 @@ Welcome to the documentation for **Runic Races** (`runic_races`), an Origins add
 | [Commands](COMMANDS.md) | Player and operator `/runicraces` commands (`info`, `list`, `debug`, `validate`, `state`, `diagnostics`) |
 | [Configuration](CONFIGURATION.md) | File paths, reload timing, `defaultconfigs/`, and every option in the common, server, and client configs |
 | [Compatibility](COMPATIBILITY.md) | Optional integrations (Ars Nouveau, Iron's Spellbooks, Curios, Apotheosis, Pehkui, Feathers), per-race modifiers, claims, and PvP |
-| [Pack Authors](PACK_AUTHORS.md) | Adding custom origins to families, overriding race powers, all custom Apoli factories/conditions/actions, and all 12 datapack tags |
+| [Pack Authors](PACK_AUTHORS.md) | Adding custom origins to families, overriding race powers, all custom Apoli factories/conditions/actions, and all 13 datapack tags |

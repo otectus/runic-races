@@ -1,7 +1,28 @@
-"""Refresh the authored 1.7.0 roster reference from the same inputs as the powers."""
+"""Historical 1.7.0 documentation migration — retired from routine regeneration.
+
+Edit current documentation directly instead of running this script.
+"""
+import argparse
+import sys
 from pathlib import Path
 import json, re
 from expansion_content import RACES
+
+_parser = argparse.ArgumentParser(description=__doc__)
+_parser.add_argument(
+    "--allow-historical-migration",
+    action="store_true",
+    help="Explicitly override the retirement guard (NOT for normal releases).",
+)
+_args = _parser.parse_args()
+if not _args.allow_historical_migration:
+    print(
+        "ERROR: tools/update_expansion_docs.py is a retired 1.7.0 migration script and must not "
+        "be run routinely. Edit current docs directly (or pass --allow-historical-migration).",
+        file=sys.stderr,
+    )
+    raise SystemExit(2)
+
 ROOT = Path(__file__).resolve().parents[1]
 NOTES = {
 'colossan': ('Committed melee, door holding', 'Fast skirmishes and food-poor travel', 'Valen and Bovine', 'Bait the charged swing; fight around cover.'),

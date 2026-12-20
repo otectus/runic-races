@@ -43,4 +43,20 @@ class WardLedgerTest {
         var hit=ledger.select(1,1,k->true).orElseThrow();assertEquals(.5f,hit.amount());
         ledger.consume(hit);assertTrue(ledger.isEmpty(),"A prism consumes its opportunity even below the reply threshold");
     }
+    @Test void offerReportsAcceptedReplacedAndIgnoredAccurately() {
+        WardLedger ledger = new WardLedger();
+        assertEquals(WardLedger.OfferResult.ACCEPTED, ledger.offer(ward(DAWN, 4, 1, 120), 0));
+        // Weaker ward must be ignored (RR-011: never notify ally for an ignored weaker offer).
+        assertEquals(WardLedger.OfferResult.IGNORED, ledger.offer(new WardLedger.Ward(DAWN, new UUID(0, 2), 200, 2, 1), 10));
+        // Stronger ward replaces cleanly.
+        assertEquals(WardLedger.OfferResult.REPLACED, ledger.offer(new WardLedger.Ward(DAWN, new UUID(0, 2), 200, 6, 1), 10));
+        assertEquals(6, ledger.remaining(DAWN));
+        // Same-budget longer-expiry replaces; shorter-expiry ignored.
+        assertEquals(WardLedger.OfferResult.IGNORED, ledger.offer(new WardLedger.Ward(DAWN, new UUID(0, 3), 180, 6, 1), 10));
+        assertEquals(WardLedger.OfferResult.REPLACED, ledger.offer(new WardLedger.Ward(DAWN, new UUID(0, 3), 250, 6, 1), 10));
+        // Strongest active ward helper returns live ward.
+        assertNotNull(ledger.strongest(20));
+        assertEquals(DAWN, ledger.strongest(20).kind());
+        assertNull(ledger.strongest(260));
+    }
 }

@@ -11,11 +11,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * Persistent state for a placed web-snare trap: the owner UUID (trap ignores its
- * own caster) and an absolute {@code expiresAt} game-time after which the trap
- * auto-removes itself — prevents abandoned traps from accumulating forever.
- *
- * Ticked once per second via {@code TrapMarkerBlock#getTicker}.
+ * Persistent state for a placed racial trap: owner UUID, kind ({@code web} or {@code blast}),
+ * and absolute {@code expiresAt} game-time. Includes a transient single-trigger latch so
+ * recursive contact or multi-entity ticks can never fire the same trap twice (RR-008).
  */
 public class TrapMarkerBlockEntity extends BlockEntity {
 
@@ -30,6 +28,7 @@ public class TrapMarkerBlockEntity extends BlockEntity {
     private UUID ownerUuid;
     private long expiresAt;
     private String kind = KIND_WEB;
+    private boolean triggered = false;
 
     public TrapMarkerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.TRAP_MARKER.get(), pos, state);
@@ -43,6 +42,7 @@ public class TrapMarkerBlockEntity extends BlockEntity {
         this.ownerUuid = owner;
         this.expiresAt = expiresAt;
         this.kind = kind == null || kind.isEmpty() ? KIND_WEB : kind;
+        this.triggered = false;
         setChanged();
     }
 
@@ -59,15 +59,28 @@ public class TrapMarkerBlockEntity extends BlockEntity {
         return expiresAt;
     }
 
+    public boolean isTriggered() {
+        return triggered;
+    }
+
+    public void markTriggered() {
+        this.triggered = true;
+    }
+
     public void serverTick(ServerLevel level, BlockPos pos) {
-        if (expiresAt <= 0) {
-            // Self-heal for traps placed without an owner/duration, e.g. /setblock.
-            expiresAt = level.getGameTime() + DEFAULT_DURATION_TICKS;
-            setChanged();
+        if (triggered) {
+            level.removeBlock(pos, false);
+            return;
+        }
+        if (expiresAt <= 0 || ownerUuid == null) {
+            // Unowned or uninitialized trap marker cannot safely validate ally checks — disarm.
+            triggered = true;
+            level.removeBlock(pos, false);
             return;
         }
         if (level.getGameTime() % 20L != 0) return; // check once per second
         if (level.getGameTime() >= expiresAt) {
+            triggered = true;
             level.removeBlock(pos, false);
         }
     }

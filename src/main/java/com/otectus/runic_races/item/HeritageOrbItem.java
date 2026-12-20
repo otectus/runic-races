@@ -53,7 +53,8 @@ public class HeritageOrbItem extends Item {
         }
         container.setOrigin(RaceHelper.FAMILY_LAYER, RaceHelper.EMPTY_ORIGIN);
         container.setOrigin(RaceHelper.RACE_LAYER, RaceHelper.EMPTY_ORIGIN);
-        RaceHelper.invalidate(serverPlayer.getUUID());
+        RaceHelper.invalidateServer(serverPlayer.getUUID());
+        com.otectus.runic_races.ability.AbilityService.reconcileIdentity(serverPlayer);
         container.checkAutoChoosingLayers(false);
         PacketDistributor.PacketTarget target = PacketDistributor.PLAYER.with(() -> serverPlayer);
         OriginsCommon.CHANNEL.send(target, container.getSynchronizationPacket());

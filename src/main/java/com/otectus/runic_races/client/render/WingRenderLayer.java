@@ -66,7 +66,8 @@ public class WingRenderLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
         if (player.isInvisible()) return;
         // Hidden outright where a folded pose would clip badly through the pose model.
         if (player.isSleeping() || player.isDeadOrDying()) return;
-        if (player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) return;
+        // Shared eligibility check: hides wings when wearing vanilla Elytra or when innate flight power is inactive (RR-016).
+        if (!com.otectus.runic_races.flight.FlightConfig.hasActiveRacialWings(player)) return;
 
         WingAnimState state = animStates.computeIfAbsent(player, p -> new WingAnimState());
         int currentTick = player.tickCount;

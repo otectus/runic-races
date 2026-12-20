@@ -5,14 +5,18 @@ import com.otectus.runic_races.ability.AbilityKind;
 import com.otectus.runic_races.config.RRServerConfig;
 import com.otectus.runic_races.event.RacialEventHandler;
 import com.otectus.runic_races.integration.ModIntegration;
+import com.otectus.runic_races.race.RaceDefinition;
 import com.otectus.runic_races.race.RaceRegistry;
 import com.otectus.runic_races.util.RaceHelper;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.fml.ModList;
 import virtuoel.pehkui.api.PehkuiConfig;
 import virtuoel.pehkui.api.ScaleData;
 import virtuoel.pehkui.api.ScaleOperations;
@@ -23,94 +27,138 @@ import virtuoel.pehkui.api.TypedScaleModifier;
 
 /**
  * Optional body scaling; existing races retain BASE behavior, additions change geometry without racial reach.
- *
- * <p>Everything here rides on Pehkui's own synchronized scale data, so the client and the server evaluate the
- * same numbers and no velocity packet is ever forced for a jump:
- * <ul>
- *   <li>{@code runic_races:race_scale} multiplies {@code pehkui:base} (the original roster: size, reach, motion);</li>
- *   <li>{@code runic_races:race_body_size} multiplies {@code pehkui:width} and {@code height} only (the 1.7.0 races);</li>
- *   <li>{@code runic_races:race_jump} multiplies {@code pehkui:jump_height}: the launch compensation that keeps a
- *       motion-scaled race's jump at vanilla height ({@link ScaleCompensation#jumpMultiplier}), computed from the
- *       {@code race_scale} actually in effect so a deferred resize keeps a matching jump. Each side applies it
- *       only while its own Pehkui {@code scaledMotion} is on, the same setting that decides whether that side
- *       scales the motion it compensates;</li>
- *   <li>a modifier on {@code pehkui:falling} cancels the {@code 1/race_scale} a shrunken race's motion would
- *       otherwise add to every fall distance ({@link ScaleCompensation#fallMultiplier}).</li>
- * </ul>
  */
 public class PehkuiIntegration implements ModIntegration {
     private static final float SCALE_EPSILON = 0.001f;
     private static final int RESIZE_PROTECTION_TICKS = 40;
-    private static final String RESIZE_PENDING = "runic_races:resize_pending";
+    public static final String RESIZE_PENDING = "runic_races:resize_pending";
     private static ScaleType RACE_SCALE_TYPE;
     private static ScaleType EXPANSION_SIZE_TYPE;
     private static ScaleType RACE_JUMP_TYPE;
+    private static boolean registrationAttempted = false;
+    private static volatile boolean ready = false;
+    private static volatile boolean mutatedRegistries = false;
 
     @Override
     public void init() {
         registerScaleTypes();
+        if (!ready) {
+            throw new IllegalStateException("Pehkui scale types are not available (version=" + pehkuiVersion() + ")");
+        }
+        // Precompute jump compensation multipliers for all registered scales once.
+        for (RaceDefinition race : RaceRegistry.allRaces()) {
+            ScaleCompensation.jumpMultiplier(race.scale());
+        }
+    }
+
+    public static boolean isReady() {
+        return ready;
+    }
+
+    private static String pehkuiVersion() {
+        return ModList.get().getModContainerById("pehkui")
+                .map(c -> c.getModInfo().getVersion().toString())
+                .orElse("unknown");
+    }
+
+    /**
+     * Preflight every Pehkui API member before mutating any registry so an incompatible Pehkui
+     * build cannot leave half-registered scale types or modifiers.
+     */
+    private static void preflightApi() throws ReflectiveOperationException {
+        ScaleType.Builder.class.getMethod("create");
+        ScaleType.Builder.class.getMethod("defaultBaseScale", float.class);
+        ScaleType.Builder.class.getMethod("build");
+        ScaleRegistries.class.getField("SCALE_TYPES");
+        ScaleRegistries.class.getField("SCALE_MODIFIERS");
+        ScaleTypes.class.getField("BASE");
+        ScaleTypes.class.getField("WIDTH");
+        ScaleTypes.class.getField("HEIGHT");
+        ScaleTypes.class.getField("FALLING");
+        ScaleTypes.class.getField("JUMP_HEIGHT");
+        ScaleOperations.class.getField("MULTIPLY");
+        if (ScaleTypes.BASE == null || ScaleTypes.WIDTH == null || ScaleTypes.HEIGHT == null
+                || ScaleTypes.FALLING == null || ScaleTypes.JUMP_HEIGHT == null) {
+            throw new IllegalStateException("Pehkui ScaleTypes not initialized");
+        }
     }
 
     /** Registry and dimension callbacks must exist on remote clients before scale packets arrive. */
     public static synchronized void registerScaleTypes() {
-        if (RACE_SCALE_TYPE != null) return;
-        // Register a custom ScaleType so racial scaling doesn't clobber BASE
-        RACE_SCALE_TYPE = ScaleType.Builder.create()
-                .defaultBaseScale(1.0f)
-                .build();
-        ScaleRegistries.register(ScaleRegistries.SCALE_TYPES, id("race_scale"), RACE_SCALE_TYPE);
+        if (ready) return;
+        if (registrationAttempted) {
+            if (mutatedRegistries) {
+                throw new IllegalStateException("Refusing to retry partially registered Pehkui scale graph (pehkui="
+                        + pehkuiVersion() + ")");
+            }
+            return;
+        }
+        registrationAttempted = true;
 
-        // Link our type into BASE via a multiplicative modifier
-        TypedScaleModifier raceModifier = new TypedScaleModifier(() -> RACE_SCALE_TYPE, ScaleOperations.MULTIPLY);
-        ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_scale_modifier"), raceModifier);
-        ScaleTypes.BASE.getDefaultBaseValueModifiers().add(raceModifier);
+        try {
+            preflightApi();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            RunicRacesMod.LOGGER.error(
+                    "[RunicRaces] Pehkui preflight failed for version {} — racial scaling disabled cleanly without mutating registries",
+                    pehkuiVersion(), e);
+            return;
+        }
 
-        // pehkui:falling divides by motion, and motion carries base and therefore race_scale, so a shrunken
-        // race counted every descent as 1/scale times longer. Multiplying falling by the shrink again cancels
-        // exactly that contribution; external base, motion and falling values still pass through, and races
-        // at 1.0 or taller keep Pehkui's native accounting. The priority runs this ahead of Pehkui's motion
-        // divisor (512), so the float result is s / s = 1 exactly rather than a rounded 1/s times s.
-        TypedScaleModifier fallModifier = new TypedScaleModifier(() -> RACE_SCALE_TYPE,
-                (falling, race) -> falling * ScaleCompensation.fallMultiplier((float) race), 1024.0F);
-        ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_fall_modifier"), fallModifier);
-        ScaleTypes.FALLING.getDefaultBaseValueModifiers().add(fallModifier);
+        try {
+            mutatedRegistries = true;
+            // Register a custom ScaleType so racial scaling doesn't clobber BASE
+            RACE_SCALE_TYPE = ScaleType.Builder.create()
+                    .defaultBaseScale(1.0f)
+                    .build();
+            ScaleRegistries.register(ScaleRegistries.SCALE_TYPES, id("race_scale"), RACE_SCALE_TYPE);
 
-        RACE_SCALE_TYPE.getScaleChangedEvent().add(data -> {
-            if (data.getEntity() == null) return;
-            ScaleTypes.BASE.getScaleData(data.getEntity()).onUpdate();
-            ScaleTypes.FALLING.getScaleData(data.getEntity()).onUpdate();
-        });
+            // Link our type into BASE via a multiplicative modifier
+            TypedScaleModifier raceModifier = new TypedScaleModifier(() -> RACE_SCALE_TYPE, ScaleOperations.MULTIPLY);
+            ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_scale_modifier"), raceModifier);
+            ScaleTypes.BASE.getDefaultBaseValueModifiers().add(raceModifier);
 
-        // Expansion size changes geometry only. BASE also affects reach, motion and other
-        // Pehkui mechanics; preserve the old races' established BASE behavior separately.
-        EXPANSION_SIZE_TYPE = ScaleType.Builder.create().defaultBaseScale(1.0f).build();
-        ScaleRegistries.register(ScaleRegistries.SCALE_TYPES, id("race_body_size"), EXPANSION_SIZE_TYPE);
-        TypedScaleModifier body = new TypedScaleModifier(() -> EXPANSION_SIZE_TYPE, ScaleOperations.MULTIPLY);
-        ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_body_modifier"), body);
-        ScaleTypes.WIDTH.getDefaultBaseValueModifiers().add(body);
-        ScaleTypes.HEIGHT.getDefaultBaseValueModifiers().add(body);
-        EXPANSION_SIZE_TYPE.getScaleChangedEvent().add(data -> {
-            if (data.getEntity() == null) return;
-            ScaleTypes.WIDTH.getScaleData(data.getEntity()).onUpdate();
-            ScaleTypes.HEIGHT.getScaleData(data.getEntity()).onUpdate();
-        });
+            TypedScaleModifier fallModifier = new TypedScaleModifier(() -> RACE_SCALE_TYPE,
+                    (falling, race) -> falling * ScaleCompensation.fallMultiplier((float) race), 1024.0F);
+            ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_fall_modifier"), fallModifier);
+            ScaleTypes.FALLING.getDefaultBaseValueModifiers().add(fallModifier);
 
-        // Launch compensation rides on Pehkui's own jump_height, which multiplies LivingEntity.getJumpPower()
-        // on both sides, so a client predicts exactly the jump the server accounts for. Pehkui's common config
-        // is not synchronized and can reload at runtime, so scaledMotion is read live on each side instead of
-        // being baked into the synchronized value: a side that does not scale motion never gets the boost.
-        RACE_JUMP_TYPE = ScaleType.Builder.create().defaultBaseScale(1.0f).build();
-        ScaleRegistries.register(ScaleRegistries.SCALE_TYPES, id("race_jump"), RACE_JUMP_TYPE);
-        TypedScaleModifier jumpModifier = new TypedScaleModifier(() -> RACE_JUMP_TYPE,
-                (jump, compensation) -> compensation == 1.0 || !motionIsScaled() ? jump : jump * compensation);
-        ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_jump_modifier"), jumpModifier);
-        ScaleTypes.JUMP_HEIGHT.getDefaultBaseValueModifiers().add(jumpModifier);
-        RACE_JUMP_TYPE.getScaleChangedEvent().add(data -> {
-            if (data.getEntity() != null) ScaleTypes.JUMP_HEIGHT.getScaleData(data.getEntity()).onUpdate();
-        });
+            RACE_SCALE_TYPE.getScaleChangedEvent().add(data -> {
+                if (data.getEntity() == null) return;
+                ScaleTypes.BASE.getScaleData(data.getEntity()).onUpdate();
+                ScaleTypes.FALLING.getScaleData(data.getEntity()).onUpdate();
+            });
 
-        RunicRacesMod.LOGGER.info("[RunicRaces] Pehkui integration initialized — custom race_scale type registered with {} race scales",
-                RaceRegistry.raceCount());
+            // Expansion size changes geometry only.
+            EXPANSION_SIZE_TYPE = ScaleType.Builder.create().defaultBaseScale(1.0f).build();
+            ScaleRegistries.register(ScaleRegistries.SCALE_TYPES, id("race_body_size"), EXPANSION_SIZE_TYPE);
+            TypedScaleModifier body = new TypedScaleModifier(() -> EXPANSION_SIZE_TYPE, ScaleOperations.MULTIPLY);
+            ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_body_modifier"), body);
+            ScaleTypes.WIDTH.getDefaultBaseValueModifiers().add(body);
+            ScaleTypes.HEIGHT.getDefaultBaseValueModifiers().add(body);
+            EXPANSION_SIZE_TYPE.getScaleChangedEvent().add(data -> {
+                if (data.getEntity() == null) return;
+                ScaleTypes.WIDTH.getScaleData(data.getEntity()).onUpdate();
+                ScaleTypes.HEIGHT.getScaleData(data.getEntity()).onUpdate();
+            });
+
+            RACE_JUMP_TYPE = ScaleType.Builder.create().defaultBaseScale(1.0f).build();
+            ScaleRegistries.register(ScaleRegistries.SCALE_TYPES, id("race_jump"), RACE_JUMP_TYPE);
+            TypedScaleModifier jumpModifier = new TypedScaleModifier(() -> RACE_JUMP_TYPE,
+                    (jump, compensation) -> compensation == 1.0 || !motionIsScaled() ? jump : jump * compensation);
+            ScaleRegistries.register(ScaleRegistries.SCALE_MODIFIERS, id("race_jump_modifier"), jumpModifier);
+            ScaleTypes.JUMP_HEIGHT.getDefaultBaseValueModifiers().add(jumpModifier);
+            RACE_JUMP_TYPE.getScaleChangedEvent().add(data -> {
+                if (data.getEntity() != null) ScaleTypes.JUMP_HEIGHT.getScaleData(data.getEntity()).onUpdate();
+            });
+
+            ready = true;
+            RunicRacesMod.LOGGER.info("[RunicRaces] Pehkui integration initialized (version {}) — {} race scales ready",
+                    pehkuiVersion(), RaceRegistry.raceCount());
+        } catch (Exception | LinkageError e) {
+            ready = false;
+            throw new IllegalStateException("Pehkui scale registration failed mid-mutation for version "
+                    + pehkuiVersion() + "; aborting to avoid inconsistent client/server registries", e);
+        }
     }
 
     private static ResourceLocation id(String path) {
@@ -124,28 +172,20 @@ public class PehkuiIntegration implements ModIntegration {
 
     @Override
     public void syncPlayer(ServerPlayer player) {
+        if (!ready) return;
         sync(player, RRServerConfig.PEHKUI_INTEGRATION.get(), RRServerConfig.SMALL_RACE_JUMP_COMPENSATION.get());
     }
 
-    /**
-     * Applies the owned scales for the player's current race under explicit settings. The adapter runs whether or
-     * not the integration is enabled: disabled, it returns every owned value to 1 (and keeps retrying a return to
-     * normal size that walls block) instead of freezing the old scale. Both corrections stay paired with the
-     * shrink actually applied: while a blocked return keeps a player small, so do the matching jump and fall.
-     */
     public void sync(ServerPlayer player, boolean integrationEnabled, boolean jumpCompensation) {
+        if (!ready) return;
         String race = RaceHelper.getRaceName(player).orElse(null);
-        // No race (origin cleared / non-runic origin picked) or integration toggled off
-        // mid-session → return the player to baseline instead of freezing the old scale.
         float scale = (race == null || !integrationEnabled) ? 1.0f : RaceHelper.getRaceScale(race);
 
         try {
             ScaleData scaleData = RACE_SCALE_TYPE.getScaleData(player);
             ScaleData bodyData = EXPANSION_SIZE_TYPE.getScaleData(player);
-            boolean expansion = AbilityKind.forRace(race == null ? "" : race).isPresent();
-            applyBodySize(player, race, scale, scaleData, bodyData, expansion ? 1 : scale, expansion ? scale : 1);
-            // The launch compensation follows the race_scale actually in effect: a deferred resize keeps the
-            // old one, and with it the jump that matches the body the player still has.
+            boolean expansion = race != null && integrationEnabled && AbilityKind.forRace(race).isPresent();
+            applyBodySize(player, race, scale, scaleData, bodyData, expansion ? 1.0f : scale, expansion ? scale : 1.0f);
             applyJumpCompensation(player, scaleData.getBaseScale(), jumpCompensation);
         } catch (Exception e) {
             RunicRacesMod.LOGGER.error("[RunicRaces] Failed to set Pehkui scale for {}: {}",
@@ -153,13 +193,10 @@ public class PehkuiIntegration implements ModIntegration {
         }
     }
 
-    /**
-     * Sizes the body. Only an actual change resets the fall and arms contact protection; an unchanged or
-     * deferred one touches neither.
-     */
     private static void applyBodySize(ServerPlayer player, String race, float scale, ScaleData scaleData,
                                       ScaleData bodyData, float baseTarget, float bodyTarget) {
-        float oldBase = scaleData.getBaseScale(), oldBody = bodyData.getBaseScale();
+        float oldBase = scaleData.getBaseScale();
+        float oldBody = bodyData.getBaseScale();
         float currentScale = oldBase * oldBody;
         if (Math.abs(oldBase - baseTarget) <= SCALE_EPSILON && Math.abs(oldBody - bodyTarget) <= SCALE_EPSILON) {
             player.getPersistentData().remove(RESIZE_PENDING);
@@ -167,31 +204,37 @@ public class PehkuiIntegration implements ModIntegration {
         }
 
         EntityDimensions previousDimensions = player.getDimensions(player.getPose());
+        EntityDimensions standingDimensions = player.getDimensions(Pose.STANDING);
         boolean growing = scale > currentScale + SCALE_EPSILON;
 
         Vec3 previousPosition = player.position();
         if (growing) {
-            // Check before mutating scale. Refreshing dimensions can move the entity;
-            // repeated grow/rollback/teleport attempts used to pin players near walls.
-            float ratio = scale / currentScale;
-            AABB destination = EntityDimensions.scalable(previousDimensions.width * ratio,
-                    previousDimensions.height * ratio).makeBoundingBox(previousPosition);
-            if (!player.level().getWorldBorder().isWithinBounds(destination)
-                    || destination.minY < player.level().getMinBuildHeight()
-                    || destination.maxY > player.level().getMaxBuildHeight()
-                    || !player.level().noCollision(player, destination.deflate(1.0e-7))) {
-                if (!player.getPersistentData().getBoolean(RESIZE_PENDING))
+            float ratio = scale / Math.max(0.05f, currentScale);
+            // Check both the current pose and eventual standing dimensions (e.g. crawling/swimming/mounted)
+            // so growing under a low roof waits until open space is reached.
+            float checkWidth = Math.max(previousDimensions.width, standingDimensions.width) * ratio;
+            float checkHeight = Math.max(previousDimensions.height, standingDimensions.height) * ratio;
+            AABB destination = EntityDimensions.scalable(checkWidth, checkHeight).makeBoundingBox(previousPosition);
+            if (!isDestinationClearAndLoaded(player, destination)) {
+                if (!player.getPersistentData().getBoolean(RESIZE_PENDING)) {
                     player.displayClientMessage(Component.translatable("message.runic_races.resize_waiting"), true);
+                }
                 player.getPersistentData().putBoolean(RESIZE_PENDING, true);
                 return;
             }
         }
-        scaleData.setScale(baseTarget);
-        bodyData.setScale(bodyTarget);
-        // Keep the feet fixed after the automatic dimension callbacks. The full
-        // destination was checked above; no relocation search may cross a wall.
+
+        // Reduce the shrinking component first when swapping between BASE and body channels
+        // so the combined scale never momentarily overshoots into walls.
+        if (baseTarget < oldBase - SCALE_EPSILON) {
+            if (Math.abs(oldBase - baseTarget) > SCALE_EPSILON) scaleData.setScale(baseTarget);
+            if (Math.abs(oldBody - bodyTarget) > SCALE_EPSILON) bodyData.setScale(bodyTarget);
+        } else {
+            if (Math.abs(oldBody - bodyTarget) > SCALE_EPSILON) bodyData.setScale(bodyTarget);
+            if (Math.abs(oldBase - baseTarget) > SCALE_EPSILON) scaleData.setScale(baseTarget);
+        }
+
         player.setPos(previousPosition.x, previousPosition.y, previousPosition.z);
-        player.fallDistance = 0.0f;
         player.getPersistentData().remove(RESIZE_PENDING);
         RacialEventHandler.markResizeProtection(player, RESIZE_PROTECTION_TICKS);
 
@@ -209,20 +252,30 @@ public class PehkuiIntegration implements ModIntegration {
         );
     }
 
+    private static boolean isDestinationClearAndLoaded(ServerPlayer player, AABB destination) {
+        if (!player.level().getWorldBorder().isWithinBounds(destination)
+                || destination.minY < player.level().getMinBuildHeight()
+                || destination.maxY > player.level().getMaxBuildHeight()) {
+            return false;
+        }
+        AABB check = destination.deflate(1.0e-7);
+        BlockPos min = BlockPos.containing(check.minX, check.minY, check.minZ);
+        BlockPos max = BlockPos.containing(check.maxX, check.maxY, check.maxZ);
+        for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+            if (!player.level().hasChunkAt(pos)) return false;
+        }
+        return player.level().noCollision(player, check);
+    }
+
     private static void applyJumpCompensation(ServerPlayer player, float appliedRaceScale, boolean compensate) {
         float target = compensate ? ScaleCompensation.jumpMultiplier(appliedRaceScale) : 1.0f;
         ScaleData jumpData = RACE_JUMP_TYPE.getScaleData(player);
         if (Math.abs(jumpData.getBaseScale() - target) <= SCALE_EPSILON) return;
-        // Pehkui synchronizes the new value itself. A launch change is not a resize: no fall reset, no protection.
         jumpData.setScale(target);
         RunicRacesMod.debug("[RunicRaces] Set Pehkui jump compensation for {} to {} (applied race scale {})",
                 player.getName().getString(), target, appliedRaceScale);
     }
 
-    /**
-     * This side's Pehkui {@code scaledMotion} common setting; with motion unscaled there is nothing to compensate.
-     * An unreadable config falls back to Pehkui's default, on.
-     */
     private static boolean motionIsScaled() {
         try {
             return PehkuiConfig.COMMON.scaledMotion.get();

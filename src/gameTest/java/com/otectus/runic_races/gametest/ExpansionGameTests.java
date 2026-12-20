@@ -192,6 +192,7 @@ public final class ExpansionGameTests {
             if (AbilityKind.forRace(race).isPresent()
                     || (manaGated.contains(race) && com.otectus.runic_races.util.ManaHelper.isAvailable())
                     || (staminaGated.contains(race) && com.otectus.runic_races.util.StaminaHelper.isAvailable())) continue;
+            h.setBlock(new BlockPos(2, 2, 2), Blocks.AIR);
             TestPlayer p = player(h, race);
             ResourceLocation parent = firstOriginPower(h, race);
             var active = configuredPower(p, new ResourceLocation(parent.getNamespace(), parent.getPath() + "_active_ability"));
@@ -204,6 +205,7 @@ public final class ExpansionGameTests {
             if (race.equals("magi")) magiFallbackTested = true;
             AbilityService.clear(p, true);
         }
+        h.setBlock(new BlockPos(2, 2, 2), Blocks.AIR);
         h.assertTrue(com.otectus.runic_races.util.ManaHelper.isAvailable() || magiFallbackTested,
                 "Magi's no-Iron's resource_available fallback was not exercised");
         h.succeed();
@@ -529,27 +531,34 @@ public final class ExpansionGameTests {
             AbilityService.clear(bloodtusk, true);
         }
 
-        // 3. Sparkfinger Rigged Charge: blast trap hits hostiles and ignores villagers.
+        // 3. Sparkfinger Rigged Charge: blast trap hits hostiles and ignores villagers (requires live same-level owner, RR-008).
         TestPlayer sparkfinger = player(h, "sparkfinger");
-        var trapActive = configuredPower(sparkfinger, new ResourceLocation("runic_races", "sparkfinger/rigged_charge_active_ability"));
-        h.assertTrue(trapActive.activate(sparkfinger), "Sparkfinger rigged_charge did not activate");
-        BlockPos trapPos = sparkfinger.blockPosition();
-        var be = h.getLevel().getBlockEntity(trapPos);
-        h.assertTrue(be instanceof com.otectus.runic_races.block.TrapMarkerBlockEntity trap
-                && com.otectus.runic_races.block.TrapMarkerBlockEntity.KIND_BLAST.equals(trap.getKind()),
-                "Rigged Charge did not place a blast trap");
-        var villager = h.spawn(EntityType.VILLAGER, new BlockPos(2, 2, 2));
-        float vBefore = villager.getHealth();
-        h.getLevel().getBlockState(trapPos).entityInside(h.getLevel(), trapPos, villager);
-        h.assertTrue(villager.getHealth() == vBefore && h.getLevel().getBlockEntity(trapPos) != null,
-                "Blast trap triggered on a protected villager");
-        var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(2, 2, 2));
-        float zBefore = zombie.getHealth();
-        h.getLevel().getBlockState(trapPos).entityInside(h.getLevel(), trapPos, zombie);
-        h.assertTrue(zombie.getHealth() < zBefore && zombie.getRemainingFireTicks() > 0
-                && zombie.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN),
-                "Blast trap did not damage, ignite, and slow hostile zombie");
-        AbilityService.clear(sparkfinger, true);
+        h.getLevel().addNewPlayer(sparkfinger);
+        try {
+            var trapActive = configuredPower(sparkfinger, new ResourceLocation("runic_races", "sparkfinger/rigged_charge_active_ability"));
+            h.assertTrue(trapActive.activate(sparkfinger), "Sparkfinger rigged_charge did not activate");
+            BlockPos trapPos = sparkfinger.blockPosition();
+            var be = h.getLevel().getBlockEntity(trapPos);
+            h.assertTrue(be instanceof com.otectus.runic_races.block.TrapMarkerBlockEntity trap
+                    && com.otectus.runic_races.block.TrapMarkerBlockEntity.KIND_BLAST.equals(trap.getKind()),
+                    "Rigged Charge did not place a blast trap");
+            var villager = h.spawn(EntityType.VILLAGER, new BlockPos(2, 2, 2));
+            float vBefore = villager.getHealth();
+            h.getLevel().getBlockState(trapPos).entityInside(h.getLevel(), trapPos, villager);
+            h.assertTrue(villager.getHealth() == vBefore && h.getLevel().getBlockEntity(trapPos) != null,
+                    "Blast trap triggered on a protected villager");
+            var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(2, 2, 2));
+            float zBefore = zombie.getHealth();
+            h.getLevel().getBlockState(trapPos).entityInside(h.getLevel(), trapPos, zombie);
+            h.assertTrue(zombie.getHealth() < zBefore && zombie.getRemainingFireTicks() > 0
+                    && zombie.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN),
+                    "Blast trap did not damage, ignite, and slow hostile zombie");
+        } finally {
+            AbilityService.clear(sparkfinger, true);
+            if (!sparkfinger.isRemoved()) {
+                h.getLevel().removePlayerImmediately(sparkfinger, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+            }
+        }
 
         // 4. Mirecap venomous melee & RacialTraits (projectile_extra, fire_extra, fall_reduction).
         TestPlayer mirecap = player(h, "mirecap");

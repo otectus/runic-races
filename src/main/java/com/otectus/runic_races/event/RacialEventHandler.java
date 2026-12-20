@@ -96,6 +96,8 @@ public class RacialEventHandler {
     private static final String REAPER_DEATH_DIM = "runic_races:death_dim";
     private static final String RESIZE_PROTECTION_UNTIL = "runic_races:resize_protection_until";
     private static final String VALEN_SHOVE_LATCH = "runic_races:valen_shove_latch";
+    private static final String WYRM_LOW_HP_LAST = "runic_races:wyrm_low_hp_last";
+    private static final String WYRM_LOW_HP_ACTIVE = "runic_races:wyrm_low_hp_active";
 
     // Cooldowns in ticks
     private static final int NINE_LIVES_CD_TICKS = 18000; // 15 minutes
@@ -108,10 +110,28 @@ public class RacialEventHandler {
             "skeleton", new ResourceLocation(RunicRacesMod.MOD_ID, "skeleton/brittle_bones_sun"),
             "wraith", new ResourceLocation(RunicRacesMod.MOD_ID, "wraith/half_bound_sun_weak"),
             "reaper", new ResourceLocation(RunicRacesMod.MOD_ID, "reaper/touch_of_the_grave_sun_weak"));
+    private static final Map<String, ResourceLocation> FIRE_WEAK_POWERS = Map.of(
+            "dryad", new ResourceLocation(RunicRacesMod.MOD_ID, "dryad/kindling_fire"),
+            "arachnid", new ResourceLocation(RunicRacesMod.MOD_ID, "arachnid/fragile_carapace_fire"),
+            "nymph", new ResourceLocation(RunicRacesMod.MOD_ID, "nymph/bound_to_water_fire"),
+            "ice_drake", new ResourceLocation(RunicRacesMod.MOD_ID, "ice_drake/thaw_fire"),
+            "frost_one", new ResourceLocation(RunicRacesMod.MOD_ID, "frost_one/forged_for_cold_fire"),
+            "sea_serpen", new ResourceLocation(RunicRacesMod.MOD_ID, "sea_serpen/landbound_coils_fire"),
+            "ice_elf", new ResourceLocation(RunicRacesMod.MOD_ID, "ice_elf/cold_blooded_fire"));
+    private static final Map<String, ResourceLocation> SUBMERGED_WEAK_POWERS = Map.of(
+            "feline", new ResourceLocation(RunicRacesMod.MOD_ID, "feline/hydrophobia_water"),
+            "volt_drake", new ResourceLocation(RunicRacesMod.MOD_ID, "volt_drake/grounded_wet"),
+            "fire_drake", new ResourceLocation(RunicRacesMod.MOD_ID, "fire_drake/cold_quenches_fire_water"),
+            "demon", new ResourceLocation(RunicRacesMod.MOD_ID, "demon/holy_vulnerability_water"),
+            "forge_one", new ResourceLocation(RunicRacesMod.MOD_ID, "forge_one/stone_heavy_water_slow"));
 
     private static boolean isActive(ServerPlayer player, ResourceLocation power) {
         return IPowerContainer.get(player).map(container -> container.getPower(power))
                 .filter(holder -> holder.isBound() && holder.value().isActive(player)).isPresent();
+    }
+
+    private static boolean hasPower(ServerPlayer player, ResourceLocation power) {
+        return IPowerContainer.get(player).map(c -> c.hasPower(power)).orElse(false);
     }
 
     @SubscribeEvent
@@ -237,12 +257,17 @@ public class RacialEventHandler {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onLivingDeath(LivingDeathEvent event) {
+        if (event.isCanceled()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!RaceHelper.isRace(player, "reaper")) return;
 
         CompoundTag data = player.getPersistentData();
+        // Always clear any stale pending revival record before evaluating a new death (RR-007).
+        removeReaperDeathRecord(data);
+
+        if (!RaceHelper.isRace(player, "reaper")) return;
+
         long now = player.level().getGameTime();
 
         // Only record the death site here. The cooldown is stamped on *successful* revival
@@ -259,28 +284,49 @@ public class RacialEventHandler {
         }
     }
 
+    public static void clearReaperDeathRecord(ServerPlayer player) {
+        removeReaperDeathRecord(player.getPersistentData());
+    }
+
+    public static void clearValenState(ServerPlayer player) {
+        player.getPersistentData().remove(VALEN_SHOVE_LATCH);
+    }
+
+    private static void removeReaperDeathRecord(CompoundTag data) {
+        data.remove(REAPER_DEATH_X);
+        data.remove(REAPER_DEATH_Y);
+        data.remove(REAPER_DEATH_Z);
+        data.remove(REAPER_DEATH_DIM);
+    }
+
     /**
-     * On respawn, if the Reaper has a recorded death site, teleport them there
-     * with reduced health and temporary invulnerability instead of normal respawn.
+     * On true death respawn, if the Reaper has a recorded death site, validate the actual
+     * destination dimensions and hazards before teleporting there (RR-007).
      */
     @SubscribeEvent
     public void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!RaceHelper.isRace(player, "reaper")) return;
-
         CompoundTag data = player.getPersistentData();
         if (!data.contains(REAPER_DEATH_X)) return;
 
+        // Copy and consume the pending record immediately so it can never fire twice or linger.
         double x = data.getDouble(REAPER_DEATH_X);
         double y = data.getDouble(REAPER_DEATH_Y);
         double z = data.getDouble(REAPER_DEATH_Z);
         String dim = data.getString(REAPER_DEATH_DIM);
+        removeReaperDeathRecord(data);
+
+        // Reject End portal returns and players who are no longer Reaper.
+        if (event.isEndConquered() || !RaceHelper.isRace(player, "reaper")) return;
+
+        long now = player.level().getGameTime();
+        if (!isCooldownReady(data, REAPER_REVIVAL_COOLDOWN, now, REAPER_REVIVAL_CD_TICKS)) return;
 
         ResourceLocation dimensionId = ResourceLocation.tryParse(dim);
         ServerLevel targetLevel = dimensionId == null ? null
                 : player.server.getLevel(ResourceKey.create(Registries.DIMENSION, dimensionId));
         if (targetLevel != null) {
-            Vec3 safePos = findSafeRevivalPosition(targetLevel, x, y, z);
+            Vec3 safePos = findSafeRevivalPosition(player, targetLevel, x, y, z);
             if (safePos != null) {
                 player.teleportTo(targetLevel, safePos.x, safePos.y, safePos.z, player.getYRot(), player.getXRot());
                 player.setHealth(6.0f); // 3 hearts
@@ -292,21 +338,15 @@ public class RacialEventHandler {
 
                 RunicRacesMod.debug("[RunicRaces] Reaper {} revived at safe position ({}, {}, {})",
                         player.getName().getString(), safePos.x, safePos.y, safePos.z);
-            } else {
-                RunicRacesMod.LOGGER.warn("[RunicRaces] No safe revival position for Reaper {} near ({}, {}, {}), using normal respawn",
-                        player.getName().getString(), x, y, z);
-                RunicPresentation.fire(player, SignatureKey.REAPER_REVIVAL_REJECTED);
+                return;
             }
+            RunicRacesMod.LOGGER.warn("[RunicRaces] No safe revival position for Reaper {} near ({}, {}, {}), using normal respawn",
+                    player.getName().getString(), x, y, z);
         } else {
             RunicRacesMod.LOGGER.warn("[RunicRaces] Could not restore Reaper {} to death dimension '{}'",
                     player.getName().getString(), dim);
-            RunicPresentation.fire(player, SignatureKey.REAPER_REVIVAL_REJECTED);
         }
-
-        data.remove(REAPER_DEATH_X);
-        data.remove(REAPER_DEATH_Y);
-        data.remove(REAPER_DEATH_Z);
-        data.remove(REAPER_DEATH_DIM);
+        RunicPresentation.fire(player, SignatureKey.REAPER_REVIVAL_REJECTED);
     }
 
     // ==================== MOUNTAIN DWARF: FORGE BLESSING ====================
@@ -386,38 +426,73 @@ public class RacialEventHandler {
     }
 
     private static boolean isResizeContactDamage(DamageSource source) {
-        return source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING) || source.is(DamageTypes.FALL);
+        // Restrict resize protection strictly to verified resize contact (RR-024); never cancel unrelated fall damage.
+        return source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING);
     }
 
     /**
-     * Scan upward from the death position to find 2 air blocks above a solid, non-hazardous floor.
-     * Returns null if no safe position is found within 10 blocks vertically.
+     * Validate revival destination using floor coordinates, full standing dimensions (with applied scale),
+     * loaded-chunk checks, world border, vertical limits, collision shapes, liquids, and hazards (RR-007).
+     * Searches upward by at most 10 blocks without loading chunks.
      */
-    private static Vec3 findSafeRevivalPosition(ServerLevel level, double x, double y, double z) {
+    public static Vec3 findSafeRevivalPosition(ServerPlayer player, ServerLevel level, double x, double y, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return null;
         int minY = level.getMinBuildHeight();
-        if (y < minY + 1) y = minY + 1;
+        int maxY = level.getMaxBuildHeight();
+        double baseY = Math.max(minY + 1, y);
+        net.minecraft.world.entity.EntityDimensions standing = player.getDimensions(net.minecraft.world.entity.Pose.STANDING);
 
-        net.minecraft.core.BlockPos.MutableBlockPos pos = new net.minecraft.core.BlockPos.MutableBlockPos();
         for (int dy = 0; dy <= 10; dy++) {
-            int checkY = (int) y + dy;
-            pos.set((int) x, checkY, (int) z);
+            double checkY = dy == 0 ? baseY : Math.floor(baseY) + dy;
+            if (checkY < minY || checkY + standing.height > maxY) continue;
 
-            BlockState below = level.getBlockState(pos.below());
-            BlockState atFeet = level.getBlockState(pos);
-            BlockState atHead = level.getBlockState(pos.above());
+            net.minecraft.world.phys.AABB bodyBox = standing.makeBoundingBox(x, checkY, z).deflate(1.0e-5);
+            if (!level.getWorldBorder().isWithinBounds(bodyBox)) continue;
 
-            boolean standable = below.blocksMotion();
-            boolean feetClear = !atFeet.blocksMotion() && atFeet.getFluidState().isEmpty();
-            boolean headClear = !atHead.blocksMotion() && atHead.getFluidState().isEmpty();
-            boolean notHazardous = !below.is(Blocks.LAVA) && !below.is(Blocks.FIRE)
-                    && !below.is(Blocks.MAGMA_BLOCK) && !below.is(Blocks.CAMPFIRE)
-                    && !below.is(Blocks.SOUL_CAMPFIRE) && !below.is(Blocks.SOUL_FIRE);
+            if (!isBoxLoadedAndHazardFree(level, bodyBox)) continue;
+            if (!level.noCollision(player, bodyBox)) continue;
 
-            if (standable && feetClear && headClear && notHazardous) {
-                return new Vec3(x, checkY, z);
-            }
+            net.minecraft.world.phys.AABB supportBox = bodyBox.move(0, -0.12, 0);
+            if (!isSupportLoadedAndSafe(level, supportBox)) continue;
+            if (!level.getBlockCollisions(player, supportBox).iterator().hasNext()) continue;
+
+            return new Vec3(x, checkY, z);
         }
         return null;
+    }
+
+    private static boolean isBoxLoadedAndHazardFree(ServerLevel level, net.minecraft.world.phys.AABB box) {
+        net.minecraft.core.BlockPos min = net.minecraft.core.BlockPos.containing(box.minX, box.minY, box.minZ);
+        net.minecraft.core.BlockPos max = net.minecraft.core.BlockPos.containing(box.maxX, box.maxY, box.maxZ);
+        for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(min, max)) {
+            if (!level.hasChunkAt(pos)) return false;
+            BlockState state = level.getBlockState(pos);
+            if (!state.getFluidState().isEmpty()) return false;
+            if (isHazardousBlock(state)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isSupportLoadedAndSafe(ServerLevel level, net.minecraft.world.phys.AABB supportBox) {
+        net.minecraft.core.BlockPos min = net.minecraft.core.BlockPos.containing(supportBox.minX, supportBox.minY, supportBox.minZ);
+        net.minecraft.core.BlockPos max = net.minecraft.core.BlockPos.containing(supportBox.maxX, supportBox.maxY, supportBox.maxZ);
+        for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(min, max)) {
+            if (!level.hasChunkAt(pos)) return false;
+            BlockState state = level.getBlockState(pos);
+            if (isHazardousFloor(state)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isHazardousBlock(BlockState state) {
+        return state.is(Blocks.LAVA) || state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)
+                || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE)
+                || state.is(Blocks.CACTUS) || state.is(Blocks.SWEET_BERRY_BUSH)
+                || state.is(Blocks.WITHER_ROSE) || state.is(Blocks.POWDER_SNOW);
+    }
+
+    private static boolean isHazardousFloor(BlockState state) {
+        return isHazardousBlock(state) || state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
     }
 
     // ==================== PER-PLAYER STATE WATCHER ====================
@@ -431,12 +506,19 @@ public class RacialEventHandler {
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         if (!(event.player instanceof ServerPlayer player)) return;
+
+        // Valen sprint-end detection runs every END tick so a 2-tick sprint break restores the shove latch (RR-012).
+        if (!player.isSprinting()) {
+            CompoundTag data = player.getPersistentData();
+            if (data.getBoolean(VALEN_SHOVE_LATCH)) {
+                data.putBoolean(VALEN_SHOVE_LATCH, false);
+            }
+        }
+
         if (player.tickCount % 10 != 0) return;
 
         String race = RaceHelper.getRaceName(player).orElse(null);
         if (race == null) {
-            // Race cleared entirely (command, datapack) — the Primian speed modifier is
-            // transient but would otherwise linger until the next login.
             applyAdaptationModifier(player, 0);
             return;
         }
@@ -458,16 +540,18 @@ public class RacialEventHandler {
                 int newTicks = sunTicks + 10;
                 data.putInt(ZOMBIE_SUN_TICKS, newTicks);
                 if (sunTicks == 0 && player.level() instanceof ServerLevel level) {
-                    // First tick in sun: quiet hiss + smoke puff
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH,
                             net.minecraft.sounds.SoundSource.PLAYERS, 0.3f, 1.6f);
-                    level.sendParticles(net.minecraft.core.particles.ParticleTypes.SMOKE,
-                            player.getX(), player.getY() + 1.0, player.getZ(),
-                            6, 0.2, 0.4, 0.2, 0.02);
+                    double density = com.otectus.runic_races.config.RRServerConfig.SIGNATURE_PARTICLE_DENSITY.get();
+                    int count = com.otectus.runic_races.presentation.ParticleBudget.scale(6, density, 1);
+                    if (count > 0) {
+                        level.sendParticles(net.minecraft.core.particles.ParticleTypes.SMOKE,
+                                player.getX(), player.getY() + 1.0, player.getZ(),
+                                count, 0.2, 0.4, 0.2, 0.02);
+                    }
                 }
                 if (sunTicks < 60 && newTicks >= 60 && player.level() instanceof ServerLevel level) {
-                    // Crossed the 3-second line: louder burn cue
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             net.minecraft.sounds.SoundEvents.BLAZE_SHOOT,
                             net.minecraft.sounds.SoundSource.PLAYERS, 0.4f, 1.2f);
@@ -478,21 +562,12 @@ public class RacialEventHandler {
         }
 
         // --- Sky One / Wind Wyrm / Direfang claustrophobia (tight-space) ---
-        // Sky One / Wind Wyrm mirror !exposed_to_sky; Direfang mirrors deep_underground (Y < 48 without sky).
         if ("sky_one".equals(race) || "wind_wyrm".equals(race)) {
             boolean tight = !player.level().canSeeSky(player.blockPosition());
             RaceStateTracker.setFlag(player, RaceStateFlags.TIGHT_SPACE, tight);
         } else if ("direfang".equals(race)) {
             boolean tight = com.otectus.runic_races.ability.RacialEnvironment.deepUnderground(player);
             RaceStateTracker.setFlag(player, RaceStateFlags.TIGHT_SPACE, tight);
-        }
-
-        // --- Valen shoulder-check latch: re-arm once the sprint ends ---
-        if ("valen".equals(race) && !player.isSprinting()) {
-            CompoundTag data = player.getPersistentData();
-            if (data.getBoolean(VALEN_SHOVE_LATCH)) {
-                data.putBoolean(VALEN_SHOVE_LATCH, false);
-            }
         }
 
         // --- Volt Drake / Gloomskulk open-sky exposure ---
@@ -504,23 +579,25 @@ public class RacialEventHandler {
             RaceStateTracker.setFlag(player, RaceStateFlags.OPEN_SKY, sunExposed);
         }
 
-        // --- Fire-vulnerable readout (fire-weak races) ---
-        boolean fireWeak = "dryad".equals(race) || "arachnid".equals(race) || "nymph".equals(race)
-                || "ice_drake".equals(race) || "frost_one".equals(race) || "sea_serpen".equals(race)
-                || "mirecap".equals(race);
-        if (fireWeak) {
-            RaceStateTracker.setFlag(player, RaceStateFlags.FIRE_VULNERABLE, player.isOnFire());
+        // --- Fire-vulnerable readout tied to the actual held weakness power (RR-013) ---
+        ResourceLocation firePower = FIRE_WEAK_POWERS.get(race);
+        boolean hasFireWeakness = (firePower != null && hasPower(player, firePower))
+                || (("mirecap".equals(race) || "moss_one".equals(race))
+                && com.otectus.runic_races.ability.RacialTraits.value(player, "fire_extra") > 0.0);
+        if (firePower != null || "mirecap".equals(race) || "moss_one".equals(race)) {
+            RaceStateTracker.setFlag(player, RaceStateFlags.FIRE_VULNERABLE, hasFireWeakness && player.isOnFire());
         }
 
-        // --- Submerged / wet weakness readout ---
-        // iron_one/sky_one sink like stones and drown fast; feline/volt_drake take amplified damage; ashmaw quenches in water or rain.
-        if ("feline".equals(race) || "volt_drake".equals(race)
-                || "iron_one".equals(race) || "sky_one".equals(race)) {
-            boolean submerged = player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
-            // Onset cues fire from the flag edge: feline yowl, volt_drake short-circuit.
+        // --- Submerged / wet weakness readout tied to actual held powers (RR-013) ---
+        // Iron One and Sky One have no underwater damage multiplier and receive no warning.
+        ResourceLocation subPower = SUBMERGED_WEAK_POWERS.get(race);
+        if (subPower != null) {
+            boolean submerged = hasPower(player, subPower) && player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
             RaceStateTracker.setFlag(player, RaceStateFlags.SUBMERGED_WEAK, submerged);
         } else if ("ashmaw".equals(race)) {
-            boolean wet = com.otectus.runic_races.ability.RacialEnvironment.wet(player);
+            boolean hasQuenched = hasPower(player, new ResourceLocation(RunicRacesMod.MOD_ID, "ashmaw/quenched_iron_wet_attack"))
+                    || hasPower(player, new ResourceLocation(RunicRacesMod.MOD_ID, "ashmaw/quenched_iron_wet_vuln"));
+            boolean wet = hasQuenched && com.otectus.runic_races.ability.RacialEnvironment.wet(player);
             RaceStateTracker.setFlag(player, RaceStateFlags.SUBMERGED_WEAK, wet);
         }
 
@@ -534,7 +611,6 @@ public class RacialEventHandler {
         if ("canine".equals(race) || "direfang".equals(race)) {
             boolean starving = player.getFoodData().getFoodLevel() < 6;
             RaceStateTracker.setFlag(player, RaceStateFlags.RAVENOUS, starving);
-            // Stomach growl about every 30 seconds while running on empty.
             if ("canine".equals(race) && starving && now % 600 < 10 && player.level() instanceof ServerLevel level) {
                 level.playSound(null, player.getX(), player.getY(), player.getZ(),
                         net.minecraft.sounds.SoundEvents.WOLF_GROWL,
@@ -542,37 +618,53 @@ public class RacialEventHandler {
             }
         }
 
-        // --- Faerie cold-iron grip readout (iron tool/weapon in either hand) ---
+        // --- Faerie cosmetic cold-iron grip readout via item tag (RR-013) ---
         if ("faerie".equals(race)) {
             boolean gripping = isColdIron(player.getMainHandItem()) || isColdIron(player.getOffhandItem());
-            // The quench-hiss onset cue fires from the flag edge (WeaknessCueRegistry).
             RaceStateTracker.setFlag(player, RaceStateFlags.COLD_IRON_GRIP, gripping);
         }
 
-        // --- Blood Elf: the price of power — heartbeat cue while critically wounded ---
+        // --- Blood Elf: heartbeat cue while critically wounded ---
         if ("blood_elf".equals(race) && player.getHealth() / player.getMaxHealth() < 0.2f
                 && now % 100 < 10) {
             NetworkHandler.sendToPlayer(player, new S2CScreenCuePacket(CueType.HEARTBEAT_FLASH, 15));
         }
 
-        // --- Primian Adaptation stacks: biome change bump + timed decay ---
+        // --- Primian Adaptation stacks ---
         if ("primian".equals(race)) {
             tickHumanAdaptation(player, now);
         } else {
-            // No longer Primian — drop the transient speed modifier it left behind.
             applyAdaptationModifier(player, 0);
         }
 
-        // --- Wind Wyrm ancient presence at low HP (server-side sound emission) ---
-        if ("wind_wyrm".equals(race) && player.getHealth() / player.getMaxHealth() < 0.5f
-                && player.level() instanceof ServerLevel serverLevel
-                && player.tickCount % 40 == 0) {
-            serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    net.minecraft.sounds.SoundEvents.ENDER_DRAGON_AMBIENT,
-                    net.minecraft.sounds.SoundSource.PLAYERS, 0.25f, 0.7f);
-            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,
-                    player.getX(), player.getY() + 1.0, player.getZ(),
-                    3, 0.5, 0.8, 0.5, 0.02);
+        // --- Wind Wyrm low-health warning: owner-local on threshold entry, then at most every 200 ticks (RR-030) ---
+        if ("wind_wyrm".equals(race)) {
+            CompoundTag data = player.getPersistentData();
+            boolean wounded = player.getHealth() / player.getMaxHealth() < 0.5f;
+            boolean wasWounded = data.getBoolean(WYRM_LOW_HP_ACTIVE);
+            if (wounded) {
+                long lastCue = data.getLong(WYRM_LOW_HP_LAST);
+                if (!wasWounded || now - lastCue >= 200L) {
+                    data.putLong(WYRM_LOW_HP_LAST, now);
+                    // Owner-local sound packet only — never plays to bystanders (RR-030).
+                    player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                            net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(
+                                    net.minecraft.sounds.SoundEvents.ENDER_DRAGON_AMBIENT),
+                            net.minecraft.sounds.SoundSource.PLAYERS,
+                            player.getX(), player.getY(), player.getZ(),
+                            0.25f, 0.7f, player.getRandom().nextLong()));
+                    double density = com.otectus.runic_races.config.RRServerConfig.SIGNATURE_PARTICLE_DENSITY.get();
+                    int count = com.otectus.runic_races.presentation.ParticleBudget.scale(3, density, 0);
+                    if (count > 0 && player.level() instanceof ServerLevel serverLevel) {
+                        serverLevel.sendParticles(player, net.minecraft.core.particles.ParticleTypes.CLOUD,
+                                false, player.getX(), player.getY() + 1.0, player.getZ(),
+                                count, 0.5, 0.8, 0.5, 0.02);
+                    }
+                }
+            }
+            if (wounded != wasWounded) {
+                data.putBoolean(WYRM_LOW_HP_ACTIVE, wounded);
+            }
         }
     }
 
@@ -679,38 +771,6 @@ public class RacialEventHandler {
         foodData.setSaturation(Math.min(foodData.getSaturationLevel() + 2.0f, foodData.getFoodLevel()));
     }
 
-    // ==================== VALEN PHYSICAL ====================
-
-    /**
-     * Valen: sprinting into a hostile mob delivers a "shoulder check" —
-     * extra knockback on the first melee hit of a sprint. Non-damaging, fantasy-forward.
-     * Gated three ways: direct melee only (no projectiles), hostile targets only
-     * (no players/pets/villagers), and once per sprint (latch cleared in the player
-     * tick watcher when sprinting stops).
-     */
-    @SubscribeEvent
-    public void onLivingAttack(LivingAttackEvent event) {
-        if (!(event.getSource().getEntity() instanceof ServerPlayer attacker)) return;
-        if (event.getSource().getDirectEntity() != attacker) return; // melee only, no arrows/tridents
-        if (!attacker.isSprinting()) return;
-        LivingEntity target = event.getEntity();
-        if (target == attacker || !Hostility.isThreatTo(attacker, target)) return;
-        if (!RaceHelper.isRace(attacker, "valen")) return;
-
-        CompoundTag data = attacker.getPersistentData();
-        if (data.getBoolean(VALEN_SHOVE_LATCH)) return; // one shove per sprint
-        data.putBoolean(VALEN_SHOVE_LATCH, true);
-
-        // Apply extra knockback in the attacker's look direction.
-        Vec3 look = attacker.getLookAngle();
-        target.push(look.x * 0.6, 0.25, look.z * 0.6);
-        target.hurtMarked = true;
-
-        // Golem-swing thud plus iron dust along the impact line to the shoved target.
-        RunicPresentation.fire(attacker, SignatureKey.VALEN_SHOULDER_CHECK,
-                target.position().add(0, target.getBbHeight() * 0.5, 0));
-    }
-
     /**
      * Zombie Deathless Flesh: the JSON grants poison/hunger immunity — this only
      * makes the block visible as a puff of grave-ash when something tries.
@@ -724,11 +784,9 @@ public class RacialEventHandler {
         RunicPresentation.fireProc(player, SignatureKey.ZOMBIE_DEATHLESS, 100);
     }
 
-    /** Faerie cold-iron heuristic: any item whose registry path names iron (sword, tools, armor, ingot). */
+    /** Faerie cosmetic cold-iron check via optional item tag (RR-013; replaces substring matching). */
     private static boolean isColdIron(net.minecraft.world.item.ItemStack stack) {
-        if (stack.isEmpty()) return false;
-        ResourceLocation id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
-        return id != null && id.getPath().contains("iron");
+        return !stack.isEmpty() && stack.is(com.otectus.runic_races.ability.RacialTags.COLD_IRON);
     }
 
     // ==================== KNOCKBACK & MELEE RIDERS ====================
@@ -752,52 +810,85 @@ public class RacialEventHandler {
     }
 
     /**
-     * Direct-melee riders keyed off {@link RaceRegistry} metadata:
-     * venomous races (Arachnid, Serpen) inject Poison I; Blood Elves leech 20% of
-     * damage dealt (their own -30% modify_healing weakness taxes the returned heal).
+     * Committed direct-melee riders keyed off accepted health loss (RR-012):
+     * <ul>
+     *   <li>Valen: shoulder check shove once per sprint on committed primary melee hit with control permission.</li>
+     *   <li>Venomous races (Arachnid, Serpen, Mirecap): Poison I on committed direct melee hit.</li>
+     *   <li>Blood Elf: leech 20% of accepted loss; emit siphon cue only for health actually restored.</li>
+     * </ul>
      */
     public static void onAcceptedMeleeDamage(ServerPlayer attacker, LivingEntity target, DamageSource source, float actualLoss) {
+        onAcceptedMeleeDamage(attacker, target, source, actualLoss, false);
+    }
+
+    public static void onAcceptedMeleeDamage(ServerPlayer attacker, LivingEntity target, DamageSource source,
+                                             float actualLoss, boolean primarySprintHit) {
         if (com.otectus.runic_races.ability.DamagePolicy.internal(source)) return;
-        if (source.getDirectEntity() != attacker) return; // melee only
+        if (source.getDirectEntity() != attacker || source.getEntity() != attacker) return; // direct melee only
         if (target == attacker || actualLoss <= 0.0f) return;
 
         String race = RaceHelper.getRaceName(attacker).orElse(null);
         if (race == null) return;
 
+        // Valen shoulder check: only after positive accepted loss on the primary sprinting target (RR-012).
+        if ("valen".equals(race) && primarySprintHit && target.isAlive()
+                && Hostility.isThreatTo(attacker, target)
+                && com.otectus.runic_races.ability.TargetPolicy.control(attacker, target)) {
+            CompoundTag data = attacker.getPersistentData();
+            if (!data.getBoolean(VALEN_SHOVE_LATCH)
+                    && com.otectus.runic_races.ability.RacialTargetEvent.allowed(
+                    attacker, target, com.otectus.runic_races.ability.RacialTargetEvent.Action.CONTROL)) {
+                data.putBoolean(VALEN_SHOVE_LATCH, true);
+                Vec3 look = attacker.getLookAngle();
+                target.push(look.x * 0.6, 0.25, look.z * 0.6);
+                target.hurtMarked = true;
+                RunicPresentation.fire(attacker, SignatureKey.VALEN_SHOULDER_CHECK,
+                        target.position().add(0, target.getBbHeight() * 0.5, 0));
+            }
+        }
+
         if (RaceRegistry.isVenomous(race)) {
-            // addEffect returns false on poison-immune targets (undead, other venomous races) —
-            // only show the venom landing when it actually took hold. Minor tier: 6 particles.
             boolean applied = target.addEffect(new MobEffectInstance(MobEffects.POISON, 60, 0));
             if (applied && attacker.level() instanceof ServerLevel level) {
-                level.sendParticles(com.otectus.runic_races.registry.ModParticles.VENOM_DRIP.get(),
-                        target.getX(), target.getY(0.6), target.getZ(),
-                        6, 0.3, 0.3, 0.3, 0.02);
-                // Serpen strikes hiss higher than the arachnid's skittering bite.
-                level.playSound(null, target.getX(), target.getY(), target.getZ(),
-                        net.minecraft.sounds.SoundEvents.SPIDER_STEP,
-                        net.minecraft.sounds.SoundSource.PLAYERS, 0.4f, "serpen".equals(race) ? 1.6f : 0.9f);
+                double density = com.otectus.runic_races.config.RRServerConfig.SIGNATURE_PARTICLE_DENSITY.get();
+                int count = com.otectus.runic_races.presentation.ParticleBudget.scale(6, density, 0);
+                if (count > 0 && com.otectus.runic_races.presentation.ProcDebounce.tryAcquire(attacker, "venom_cue", 10)) {
+                    level.sendParticles(com.otectus.runic_races.registry.ModParticles.VENOM_DRIP.get(),
+                            target.getX(), target.getY(0.6), target.getZ(),
+                            count, 0.3, 0.3, 0.3, 0.02);
+                    level.playSound(null, target.getX(), target.getY(), target.getZ(),
+                            net.minecraft.sounds.SoundEvents.SPIDER_STEP,
+                            net.minecraft.sounds.SoundSource.PLAYERS, 0.4f, "serpen".equals(race) ? 1.6f : 0.9f);
+                }
             }
         }
 
         if ("blood_elf".equals(race)) {
-            // Lifesteal proc cue only when the heal actually matters (attacker is wounded).
-            boolean wounded = attacker.getHealth() < attacker.getMaxHealth();
+            // Emit heal cues ONLY for health actually restored (RR-012).
+            float hpBefore = attacker.getHealth();
             attacker.heal(actualLoss * 0.2f);
-            if (wounded && attacker.level() instanceof ServerLevel level) {
-                // Visible siphon: crimson droplets on a line from the victim into the elf.
-                Vec3 from = new Vec3(target.getX(), target.getY(0.6), target.getZ());
-                Vec3 to = new Vec3(attacker.getX(), attacker.getY(0.8), attacker.getZ());
-                Vec3 dir = to.subtract(from);
-                var siphon = com.otectus.runic_races.presentation.ParticleBatch.directed(
-                        com.otectus.runic_races.presentation.RaceColors.CRIMSON_BLOOD, false, 5);
-                for (int i = 0; i < 5; i++) {
-                    Vec3 p = from.add(dir.scale(i / 4.0));
-                    siphon.add(p.x, p.y, p.z, dir.x, dir.y, dir.z, 0.05);
+            float actualHealed = attacker.getHealth() - hpBefore;
+            if (actualHealed > 0.0f && attacker.level() instanceof ServerLevel level
+                    && com.otectus.runic_races.presentation.ProcDebounce.tryAcquire(attacker, "lifesteal_cue", 10)) {
+                double density = com.otectus.runic_races.config.RRServerConfig.SIGNATURE_PARTICLE_DENSITY.get();
+                if (density > 0.0) {
+                    Vec3 from = new Vec3(target.getX(), target.getY(0.6), target.getZ());
+                    Vec3 to = new Vec3(attacker.getX(), attacker.getY(0.8), attacker.getZ());
+                    Vec3 dir = to.subtract(from);
+                    var siphon = com.otectus.runic_races.presentation.ParticleBatch.directed(
+                            com.otectus.runic_races.presentation.RaceColors.CRIMSON_BLOOD, false, 5);
+                    for (int i = 0; i < 5; i++) {
+                        Vec3 p = from.add(dir.scale(i / 4.0));
+                        siphon.add(p.x, p.y, p.z, dir.x, dir.y, dir.z, 0.05);
+                    }
+                    siphon.send(level);
+                    int ind = com.otectus.runic_races.presentation.ParticleBudget.scale(3, density, 0);
+                    if (ind > 0) {
+                        level.sendParticles(net.minecraft.core.particles.ParticleTypes.DAMAGE_INDICATOR,
+                                target.getX(), target.getY(0.5), target.getZ(),
+                                ind, 0.2, 0.2, 0.2, 0.1);
+                    }
                 }
-                siphon.send(level);
-                level.sendParticles(net.minecraft.core.particles.ParticleTypes.DAMAGE_INDICATOR,
-                        target.getX(), target.getY(0.5), target.getZ(),
-                        3, 0.2, 0.2, 0.2, 0.1);
                 level.playSound(null, attacker.getX(), attacker.getY(), attacker.getZ(),
                         net.minecraft.sounds.SoundEvents.HONEY_DRINK,
                         net.minecraft.sounds.SoundSource.PLAYERS, 0.3f, 1.4f);
@@ -835,19 +926,25 @@ public class RacialEventHandler {
      */
     /** Keys that should only persist across death clones, not end-portal returns. */
     private static final java.util.Set<String> EPHEMERAL_KEYS = java.util.Set.of(
-            RESIZE_PROTECTION_UNTIL, "runic_races:last_synced_race"
+            RESIZE_PROTECTION_UNTIL, "runic_races:last_synced_race",
+            REAPER_DEATH_X, REAPER_DEATH_Y, REAPER_DEATH_Z, REAPER_DEATH_DIM,
+            VALEN_SHOVE_LATCH
     );
 
     @SubscribeEvent
     public void onPlayerClone(PlayerEvent.Clone event) {
         // The replacement entity must resolve its race afresh, never from the old entity's memo.
-        RaceHelper.invalidate(event.getEntity().getUUID());
+        RaceHelper.invalidateServer(event.getEntity().getUUID());
         CompoundTag oldData = event.getOriginal().getPersistentData();
         CompoundTag newData = event.getEntity().getPersistentData();
 
         for (String key : oldData.getAllKeys()) {
-            if (key.startsWith("runic_races:") && !key.equals(com.otectus.runic_races.ability.AbilityService.SAVE_KEY)) {
-                // Skip ephemeral keys on non-death clones (e.g. End portal return)
+            if (key.startsWith("runic_races:")
+                    && !key.equals(com.otectus.runic_races.ability.AbilityService.SAVE_KEY)
+                    && !key.equals(com.otectus.runic_races.ability.LegacyCooldownLedger.SAVE_KEY)) {
+                // Never carry Valen sprint latch across replacement (RR-012).
+                if (VALEN_SHOVE_LATCH.equals(key)) continue;
+                // Skip ephemeral keys (including pending death sites) on non-death clones (End portal return).
                 if (!event.isWasDeath() && EPHEMERAL_KEYS.contains(key)) continue;
                 newData.put(key, oldData.get(key).copy());
             }

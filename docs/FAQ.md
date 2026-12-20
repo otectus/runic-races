@@ -4,8 +4,8 @@
 
 **Why did vanilla Origins and other Origins add-ons disappear from the selection screen?**
 Runic Races enables **Clean Two-Layer Mode** (`origins.disableDefaultOriginLayer = true`) by default so players only see **Heritage** and **Race** instead of an extra `origins:origin` layer. Check your server startup log—Runic Races lists every hidden origin there.
-- To show other add-ons alongside Heritage/Race on new worlds, set `disableDefaultOriginLayer = false` in `config/runic_races/runic_races-common.toml`.
-- On an existing world, run `/datapack disable "mod:runic_races_clean_two_layer"` and rejoin.
+- To show other add-ons alongside Heritage/Race on new worlds, set `disableDefaultOriginLayer = false` in `config/runic_races/runic_races-common.toml` and restart.
+- On an existing world, first set `disableDefaultOriginLayer = false` and restart (so the pack is no longer marked required), then run `/datapack disable "runic_races_clean_two_layer"` and rejoin.
 - Alternatively, merge those origins into a Runic Races family with a small datapack (see [Pack Authors](PACK_AUTHORS.md)).
 
 **Can I switch my Heritage or Race without resetting my RunicClasses class?**
@@ -17,7 +17,7 @@ The Heritage Orb requires both your **Heritage** and your **Race** to be chosen 
 ## Abilities, Mana & Stamina
 
 **My race mentions a Mana or Stamina cost, but I don't have Iron's Spellbooks or Feather's Mod installed. Will my ability break?**
-No. Shipped powers check `runic_races:resource_available` first, so abilities like *Arcane Overflow*, *Ancestral Drums*, *Noxious Flask*, *Savage Cleave*, *Harrier's Lunge*, *Smoke Skitter*, and *Cohort Command* run on cooldown alone when the companion mod is absent.
+No. Shipped paid primaries execute through transactional `runic_races:paid_cast`, so abilities like *Arcane Overflow*, *Ancestral Drums*, *Noxious Flask*, *Savage Cleave*, *Harrier's Lunge*, *Smoke Skitter*, and *Cohort Command* run on cooldown alone when the companion mod is absent (and fail closed cleanly if an installed provider is API-incompatible).
 
 **My ability icon flashed red or nothing happened when I pressed the key.**
 - If the icon is on cooldown, pressing your Primary Active flashes the slot red.
@@ -57,7 +57,7 @@ Direct sunlight checks require open sky, daytime, clear weather, and an **empty 
 Step into water or rain for 1 second, or drink any **potion** or **water bottle** to immediately reset your drying timer.
 
 **How does a Saurian avoid Cold-Blooded penalties in snowy biomes?**
-Wear any freeze-immune armor (such as Leather), carry Fire Resistance, or stand within 2 blocks of fire, lava, or a lit campfire.
+Wear any freeze-immune armor (such as Leather), carry Fire Resistance, or stand within 2 blocks horizontally and 1 block vertically of fire, lava, or a lit campfire.
 
 ## Multiplayer & Performance
 

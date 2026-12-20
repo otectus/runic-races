@@ -18,7 +18,8 @@
     "damage_easy": 1.0,
     "damage_type": "minecraft:on_fire",
     "condition": {
-      "type": "origins:exposed_to_sun"
+      "type": "runic_races:racial_environment",
+      "predicate": "sunlight"
     }
   },
   "healing": {

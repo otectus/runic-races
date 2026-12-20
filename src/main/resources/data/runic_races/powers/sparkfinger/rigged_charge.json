@@ -9,7 +9,7 @@
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,
@@ -47,41 +47,51 @@
       "compare_to": 0
     },
     "entity_action": {
-      "type": "origins:and",
-      "actions": [
-        {
-          "type": "runic_races:place_trap",
-          "duration_ticks": 1200,
-          "kind": "blast"
+      "type": "runic_races:safe_velocity",
+      "success_action": {
+        "type": "runic_races:checked_place_trap",
+        "duration_ticks": 1200,
+        "kind": "blast",
+        "success_action": {
+          "type": "origins:and",
+          "actions": [
+            {
+              "type": "origins:add_velocity",
+              "x": 0.0,
+              "y": 0.25,
+              "z": -0.55,
+              "space": "local"
+            },
+            {
+              "type": "origins:apply_effect",
+              "effect": {
+                "effect": "minecraft:speed",
+                "duration": 60,
+                "amplifier": 1,
+                "is_ambient": false,
+                "show_particles": true,
+                "show_icon": true
+              }
+            },
+            {
+              "type": "runic_races:signature_presentation",
+              "key": "SPARKFINGER_RIGGED_CHARGE"
+            },
+            {
+              "type": "origins:change_resource",
+              "resource": "runic_races:sparkfinger/rigged_charge_cooldown_timer",
+              "change": 440
+            }
+          ]
         },
-        {
-          "type": "origins:add_velocity",
-          "x": 0.0,
-          "y": 0.25,
-          "z": -0.55,
-          "space": "local"
-        },
-        {
-          "type": "origins:apply_effect",
-          "effect": {
-            "effect": "minecraft:speed",
-            "duration": 60,
-            "amplifier": 1,
-            "is_ambient": false,
-            "show_particles": true,
-            "show_icon": true
-          }
-        },
-        {
-          "type": "runic_races:signature_presentation",
-          "key": "SPARKFINGER_RIGGED_CHARGE"
-        },
-        {
-          "type": "origins:change_resource",
-          "resource": "runic_races:sparkfinger/rigged_charge_cooldown_timer",
-          "change": 440
+        "denial_action": {
+          "type": "runic_races:show_banner",
+          "translation_key": "message.runic_races.denied.trap_blocked",
+          "args": [],
+          "color": "red",
+          "bold": true
         }
-      ]
+      }
     }
   }
 }

@@ -9,7 +9,7 @@
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,
@@ -53,7 +53,7 @@
           "type": "origins:apply_effect",
           "effect": {
             "effect": "minecraft:resistance",
-            "duration": 120,
+            "duration": 160,
             "amplifier": 2,
             "is_ambient": false,
             "show_particles": true,
@@ -64,7 +64,7 @@
           "type": "origins:apply_effect",
           "effect": {
             "effect": "minecraft:absorption",
-            "duration": 120,
+            "duration": 160,
             "amplifier": 1,
             "is_ambient": false,
             "show_particles": true,
@@ -75,7 +75,7 @@
           "type": "origins:apply_effect",
           "effect": {
             "effect": "minecraft:slowness",
-            "duration": 120,
+            "duration": 160,
             "amplifier": 0,
             "is_ambient": false,
             "show_particles": true,

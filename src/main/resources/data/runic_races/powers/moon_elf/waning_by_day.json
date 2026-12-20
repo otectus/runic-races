@@ -40,15 +40,8 @@
       "name": "Daylight Waning"
     },
     "condition": {
-      "type": "origins:and",
-      "conditions": [
-        {
-          "type": "origins:exposed_to_sun"
-        },
-        {
-          "type": "origins:daytime"
-        }
-      ]
+      "type": "runic_races:racial_environment",
+      "predicate": "sunlight"
     }
   }
 }

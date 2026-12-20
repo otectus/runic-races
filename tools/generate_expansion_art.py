@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Original pixel silhouettes for the established Runic Races icon and articulated-wing system.
+"""Original portraits/models for the 27 expansion + heritage races and 10 heritage ability icon pairs.
 
-Ability icons use the shared painted masters. Race portraits use the supplied
-skin-head artwork in tools/art/race_icons; original procedural portraits are a fallback.
+Single-writer asset ownership (RR-002):
+- tools/generate_icons.py: 37 original portraits + item models (read-only baseline unless --import-originals)
+- tools/generate_ability_icons.py: 60 master-backed ability icon pairs (64px + 16px) + pixel pack badge
+- tools/generate_expansion_art.py: 27 expansion/heritage portraits + item models + 10 heritage ability icon pairs
+- tools/generate_wings.py: all 10 articulated wing atlases
 """
 from pathlib import Path
 import argparse, json
 from PIL import Image, ImageDraw
 from generate_ability_icons import MASTERS, ability_icon, quantize_pixel_icon
 from expansion_content import RACES
-from generate_wings import build_sheet as build_wing_sheet
 
 REPO = Path(__file__).resolve().parent.parent
-parser=argparse.ArgumentParser()
+parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output-root', type=Path, default=REPO)
 parser.add_argument('--heritages-only', action='store_true')
-args=parser.parse_args()
+parser.add_argument('--preview', action='store_true',
+                    help='Also write disposable build/art/expansion-contact-sheet.png preview.')
+args = parser.parse_args()
 ROOT=args.output_root/'src/main/resources/assets/runic_races'
 PIXEL_ABILITY_ROOT=args.output_root/'src/main/resources/builtin_packs/pixel_abilities/assets/runic_races/textures/gui/ability'
 
@@ -176,10 +180,6 @@ def portrait(r):
   if kind=='wyvernkin': d.polygon([(5,26),(3,15),(10,21),(9,27)],fill=light);d.polygon([(25,26),(29,14),(24,20)],fill=dark)
  return im
 
-def wing(kind):
- # The shared generator owns the geometry/UV contract for all ten winged races.
- return build_wing_sheet(kind)
-
 def heritage_ability_icon(race, active, family):
  master = MASTERS / f"{race}/{active}.webp"
  if master.is_file():
@@ -238,37 +238,49 @@ def heritage_ability_icon(race, active, family):
 
 if not args.heritages_only:
  for r in RACES:
-  race=r['id'];active=r['powers'][0]
-  for relative,im in [(f'textures/item/{race}.png',portrait(r).resize((64,64),Image.Resampling.NEAREST)),
-                      (f'textures/gui/ability/{race}/{active}.png',ability_icon(f"{race}/{active}"))]:
-   path=ROOT/relative;path.parent.mkdir(parents=True,exist_ok=True);im.save(path)
-  model=ROOT/f'models/item/{race}_icon.json';model.parent.mkdir(parents=True,exist_ok=True)
-  model.write_text(json.dumps({'parent':'minecraft:item/generated','textures':{'layer0':f'runic_races:item/{race}'}},indent=2)+'\n')
- for race in ['zephyr','wyvernkin']:
-  path=ROOT/f'textures/entity/{race}_wings.png';path.parent.mkdir(parents=True,exist_ok=True);wing(race).save(path)
- # The flap has a separate air-ribbon icon, still part of Zephyr's one passive bundle.
- ability_icon('zephyr/airborne_essence_flap').save(ROOT/'textures/gui/ability/zephyr/airborne_essence_flap.png')
+  race = r['id']
+  tex_path = ROOT / f'textures/item/{race}.png'
+  tex_path.parent.mkdir(parents=True, exist_ok=True)
+  portrait(r).resize((64, 64), Image.Resampling.NEAREST).save(tex_path)
+  model = ROOT / f'models/item/{race}_icon.json'
+  model.parent.mkdir(parents=True, exist_ok=True)
+  model.write_text(json.dumps({'parent': 'minecraft:item/generated',
+                               'textures': {'layer0': f'runic_races:item/{race}'}}, indent=2) + '\n',
+                   encoding='utf-8')
 
 for r in HERITAGE_RACES:
- race=r['id'];active=r['powers'][0]
- port=portrait(r).resize((64,64),Image.Resampling.NEAREST)
- abil=heritage_ability_icon(race, active, r['family'])
- pix=quantize_pixel_icon(abil)
- for path, im in [(ROOT/f'textures/item/{race}.png', port),
-                  (ROOT/f'textures/gui/ability/{race}/{active}.png', abil),
-                  (PIXEL_ABILITY_ROOT/f'{race}/{active}.png', pix)]:
+ race = r['id']
+ active = r['powers'][0]
+ port = portrait(r).resize((64, 64), Image.Resampling.NEAREST)
+ abil = heritage_ability_icon(race, active, r['family'])
+ pix = quantize_pixel_icon(abil)
+ for path, im in [(ROOT / f'textures/item/{race}.png', port),
+                  (ROOT / f'textures/gui/ability/{race}/{active}.png', abil),
+                  (PIXEL_ABILITY_ROOT / f'{race}/{active}.png', pix)]:
   path.parent.mkdir(parents=True, exist_ok=True)
   im.save(path)
- model=ROOT/f'models/item/{race}_icon.json';model.parent.mkdir(parents=True,exist_ok=True)
- model.write_text(json.dumps({'parent':'minecraft:item/generated','textures':{'layer0':f'runic_races:item/{race}'}},indent=2)+'\n')
+ model = ROOT / f'models/item/{race}_icon.json'
+ model.parent.mkdir(parents=True, exist_ok=True)
+ model.write_text(json.dumps({'parent': 'minecraft:item/generated',
+                              'textures': {'layer0': f'runic_races:item/{race}'}}, indent=2) + '\n',
+                  encoding='utf-8')
+
+if args.preview and not args.heritages_only:
+ sheet = Image.new('RGB', (6 * 160, 3 * 130), '#101923')
+ d = ImageDraw.Draw(sheet)
+ for i, r in enumerate(RACES):
+  x = (i % 6) * 160
+  y = (i // 6) * 130
+  im = portrait(r).resize((80, 80), Image.Resampling.NEAREST)
+  sheet.paste(im, (x + 6, y + 8), im)
+  icon = ability_icon(f"{r['id']}/{r['powers'][0]}").resize((48, 48), Image.Resampling.LANCZOS)
+  sheet.paste(icon, (x + 100, y + 24), icon)
+  d.text((x + 7, y + 97), r['display'], fill='#E2E8EC')
+ preview = args.output_root / 'build/art/expansion-contact-sheet.png'
+ preview.parent.mkdir(parents=True, exist_ok=True)
+ sheet.save(preview)
 
 if not args.heritages_only:
- sheet=Image.new('RGB',(6*160,3*130),'#101923');d=ImageDraw.Draw(sheet)
- for i,r in enumerate(RACES):
-  x=(i%6)*160;y=(i//6)*130;im=portrait(r).resize((80,80),Image.Resampling.NEAREST);sheet.paste(im,(x+6,y+8),im)
-  icon=ability_icon(f"{r['id']}/{r['powers'][0]}").resize((48,48),Image.Resampling.LANCZOS);sheet.paste(icon,(x+100,y+24),icon)
-  d.text((x+7,y+97),r['display'],fill='#E2E8EC')
- preview=args.output_root/'build/art/expansion-contact-sheet.png';preview.parent.mkdir(parents=True,exist_ok=True);sheet.save(preview)
- print('Generated 17 portraits, 18 ability icons, 17 models, two original wing sheets, and 10 heritage race assets.')
+ print('Generated 27 expansion/heritage portraits & item models and 10 heritage ability icon pairs (64px + 16px).')
 else:
  print('Generated 10 heritage portraits, 10 ability icons (64px + 16px pixel pack), and 10 item models.')

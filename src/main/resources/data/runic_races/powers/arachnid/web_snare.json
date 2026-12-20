@@ -9,7 +9,7 @@
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,
@@ -50,8 +50,16 @@
       "type": "origins:and",
       "actions": [
         {
-          "type": "runic_races:place_trap",
-          "duration_ticks": 1200
+          "type": "runic_races:checked_place_trap",
+          "duration_ticks": 1200,
+          "kind": "web",
+          "denial_action": {
+            "type": "runic_races:show_banner",
+            "translation_key": "message.runic_races.denied.trap_partial",
+            "args": [],
+            "color": "yellow",
+            "bold": false
+          }
         },
         {
           "type": "runic_races:afflict_hostiles",

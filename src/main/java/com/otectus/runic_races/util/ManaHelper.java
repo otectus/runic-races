@@ -118,6 +118,42 @@ public final class ManaHelper {
     }
 
     /**
+     * Atomically checks and spends mana for transactional paid casts (RR-009).
+     * Only genuine mod absence returns {@link com.otectus.runic_races.action.PaidCastAction.SpendResult#ABSENT};
+     * a present-but-incompatible provider fails closed with {@code INCOMPATIBLE}.
+     */
+    public static com.otectus.runic_races.action.PaidCastAction.SpendResult trySpendMana(Entity entity, float amount) {
+        if (!IRONS_LOADED) {
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.ABSENT;
+        }
+        if (GET_PLAYER_MAGIC_DATA == null || GET_MANA == null || ADD_MANA == null || incompatible) {
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.INCOMPATIBLE;
+        }
+        if (!(entity instanceof LivingEntity living) || !Float.isFinite(amount) || amount <= 0.0f) {
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.FAILED;
+        }
+        try {
+            Object magicData = GET_PLAYER_MAGIC_DATA.invoke(null, living);
+            if (magicData == null) {
+                return com.otectus.runic_races.action.PaidCastAction.SpendResult.FAILED;
+            }
+            float current = (float) GET_MANA.invoke(magicData);
+            if (!Float.isFinite(current) || current < amount) {
+                return com.otectus.runic_races.action.PaidCastAction.SpendResult.INSUFFICIENT;
+            }
+            ADD_MANA.invoke(magicData, -amount);
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.SPENT;
+        } catch (InvocationTargetException e) {
+            warnFailure(e.getCause() != null ? e.getCause() : e);
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.FAILED;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            incompatible = true;
+            warnFailure(e);
+            return com.otectus.runic_races.action.PaidCastAction.SpendResult.INCOMPATIBLE;
+        }
+    }
+
+    /**
      * Checks if the player has at least {@code amount} mana.
      * Returns true if Iron's is not installed (graceful degradation).
      */

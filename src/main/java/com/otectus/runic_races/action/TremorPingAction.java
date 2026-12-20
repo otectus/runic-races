@@ -63,7 +63,8 @@ public class TremorPingAction extends EntityAction<TremorPingAction.Configuratio
         AABB box = caster.getBoundingBox().inflate(config.radius());
         double radiusSquared = config.radius() * config.radius();
         List<LivingEntity> nearby = level.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != caster && e.isAlive() && e.distanceToSqr(caster) <= radiusSquared
+                e -> e != caster && e.isAlive() && !e.isSpectator()
+                        && e.distanceToSqr(caster) <= radiusSquared
                         && Hostility.isThreatTo(caster, e));
 
         for (LivingEntity target : nearby) {

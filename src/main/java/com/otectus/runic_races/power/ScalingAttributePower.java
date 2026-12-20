@@ -98,7 +98,7 @@ public class ScalingAttributePower extends PowerFactory<ScalingAttributePower.Co
                         Codec.DOUBLE.optionalFieldOf("day_value", 0.0).forGetter(Configuration::dayValue),
                         Codec.DOUBLE.optionalFieldOf("night_value", 0.0).forGetter(Configuration::nightValue),
                         Codec.STRING.optionalFieldOf("operation", "multiply_total").forGetter(Configuration::operation),
-                        Codec.INT.optionalFieldOf("check_interval", 20).forGetter(Configuration::checkInterval),
+                        Codec.intRange(1, 72000).optionalFieldOf("check_interval", 20).forGetter(Configuration::checkInterval),
                         Codec.BOOL.optionalFieldOf("require_sky_exposure", false).forGetter(Configuration::requireSkyExposure)
                 ).apply(instance, Configuration::new)
         );
@@ -117,8 +117,16 @@ public class ScalingAttributePower extends PowerFactory<ScalingAttributePower.Co
         }
 
         private static DataResult<Configuration> validate(Configuration config) {
-            if (config.derived.attributeId == null) {
+            if (config.attribute == null || config.attribute.isBlank() || config.derived.attributeId == null) {
                 return DataResult.error(() -> "scaling_attribute: malformed attribute id '" + config.attribute + "'");
+            }
+            if (!"addition".equals(config.operation) && !"multiply_base".equals(config.operation)
+                    && !"multiply_total".equals(config.operation)) {
+                return DataResult.error(() -> "scaling_attribute: unsupported operation '" + config.operation
+                        + "' (expected addition, multiply_base, or multiply_total)");
+            }
+            if (config.checkInterval < 1) {
+                return DataResult.error(() -> "scaling_attribute: check_interval must be >= 1, got " + config.checkInterval);
             }
             if (!Double.isFinite(config.dayValue) || !Double.isFinite(config.nightValue)) {
                 return DataResult.error(() -> "scaling_attribute: day_value/night_value must be finite");
@@ -138,9 +146,7 @@ public class ScalingAttributePower extends PowerFactory<ScalingAttributePower.Co
 
     // Kept byte-for-byte: modifier identity depends on this exact key.
     private static Derived derive(String attribute, double dayValue, double nightValue, String operation) {
-        String key = "runic_races:scaling:" + attribute + ":" + operation
-                + ":" + dayValue + ":" + nightValue;
-        UUID uuid = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+        UUID uuid = PowerModifierUuids.scalingUuid(attribute, dayValue, nightValue, operation);
         return new Derived(uuid, ResourceLocation.tryParse(attribute), resolveOperation(operation));
     }
 

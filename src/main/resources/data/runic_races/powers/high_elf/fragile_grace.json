@@ -12,43 +12,9 @@
     }
   },
   "phys": {
-    "type": "origins:modify_damage_taken",
-    "damage_condition": {
-      "type": "origins:or",
-      "conditions": [
-        {
-          "type": "origins:name",
-          "name": "player"
-        },
-        {
-          "type": "origins:name",
-          "name": "mob"
-        },
-        {
-          "type": "origins:name",
-          "name": "arrow"
-        },
-        {
-          "type": "origins:name",
-          "name": "trident"
-        },
-        {
-          "type": "origins:name",
-          "name": "thrown"
-        },
-        {
-          "type": "origins:name",
-          "name": "sting"
-        },
-        {
-          "type": "origins:name",
-          "name": "mob_projectile"
-        }
-      ]
-    },
-    "modifier": {
-      "operation": "multiply_total_multiplicative",
-      "value": 0.15
+    "type": "runic_races:racial_traits",
+    "values": {
+      "physical_extra": 0.15
     }
   }
 }

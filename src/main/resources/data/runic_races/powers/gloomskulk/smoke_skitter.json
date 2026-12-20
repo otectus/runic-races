@@ -5,11 +5,11 @@
   "cooldown_timer": {
     "type": "origins:resource",
     "min": 0,
-    "max": 480,
+    "max": 600,
     "start_value": 0,
     "hud_render": {
       "should_render": false,
-      "sprite_location": "origins:textures/gui/community/spade.png",
+      "sprite_location": "origins:textures/gui/resource_bar.png",
       "bar_index": 2
     },
     "min_action": null,
@@ -47,28 +47,13 @@
       "compare_to": 0
     },
     "entity_action": {
-      "type": "origins:if_else",
-      "condition": {
-        "type": "origins:or",
-        "conditions": [
-          {
-            "type": "runic_races:resource_available",
-            "resource": "stamina",
-            "inverted": true
-          },
-          {
-            "type": "runic_races:has_stamina",
-            "amount": 2
-          }
-        ]
-      },
-      "if_action": {
+      "type": "runic_races:paid_cast",
+      "resource": "stamina",
+      "amount": 2,
+      "cooldown_resource": "runic_races:gloomskulk/smoke_skitter_cooldown_timer",
+      "success_action": {
         "type": "origins:and",
         "actions": [
-          {
-            "type": "runic_races:consume_stamina",
-            "amount": 2
-          },
           {
             "type": "runic_races:afflict_hostiles",
             "radius": 4.0,
@@ -114,11 +99,11 @@
           {
             "type": "origins:change_resource",
             "resource": "runic_races:gloomskulk/smoke_skitter_cooldown_timer",
-            "change": 480
+            "change": 600
           }
         ]
       },
-      "else_action": {
+      "denial_action": {
         "type": "runic_races:show_banner",
         "translation_key": "message.runic_races.ability.no_stamina_ability",
         "color": "red",

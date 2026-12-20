@@ -1,13 +1,11 @@
 package com.otectus.runic_races.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.apace100.origins.OriginsClient;
 import net.minecraft.client.KeyMapping;
 
 /**
- * Dedicated Runic Races keybinds. Both flap and cancel default to unbound
- * ({@code InputConstants.UNKNOWN}) so the existing jump-override behavior
- * in {@link FlightInputHandler} still works for players who don't rebind.
- * Users can bind these in the vanilla Controls screen under the "Runic Races" category.
+ * Dedicated Runic Races keybinds and shared access to Origins' primary-active mapping (RR-016).
  */
 public final class RRKeyBindings {
 
@@ -33,6 +31,12 @@ public final class RRKeyBindings {
 
     public static boolean cancelIsBound() {
         return !CANCEL_GLIDE.isUnbound();
+    }
+
+    /** Shared primary-active key mapping (keyboard or mouse; null/unbound when unassigned). */
+    public static KeyMapping primaryActiveKey() {
+        KeyMapping key = OriginsClient.usePrimaryActivePowerKeybind;
+        return (key == null || key.isUnbound()) ? null : key;
     }
 
     private RRKeyBindings() {}
