@@ -235,8 +235,9 @@ public class RacialEventHandler {
      * On death, if the player is a Reaper and revival is off cooldown,
      * record the death location for revival on respawn.
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onAnyLivingDeath(LivingDeathEvent event) {
+        if (event.isCanceled()) return;
         // Primian Adaptation: bump a stack when a kill is a *different* mob type than the
         // last one — farming a single spawner doesn't stack. Separate @SubscribeEvent so it
         // doesn't compete with the Reaper priority hook below.
@@ -257,15 +258,17 @@ public class RacialEventHandler {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public void onLivingDeath(LivingDeathEvent event) {
-        if (event.isCanceled()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
 
         CompoundTag data = player.getPersistentData();
-        // Always clear any stale pending revival record before evaluating a new death (RR-007).
+        // Always clear any stale pending revival record FIRST — even when this death was
+        // canceled by a rescue effect (class survival perk, totem, etc.) — before deciding
+        // whether to record a new death site (RR-007).
         removeReaperDeathRecord(data);
 
+        if (event.isCanceled()) return;
         if (!RaceHelper.isRace(player, "reaper")) return;
 
         long now = player.level().getGameTime();
@@ -297,6 +300,21 @@ public class RacialEventHandler {
         data.remove(REAPER_DEATH_Y);
         data.remove(REAPER_DEATH_Z);
         data.remove(REAPER_DEATH_DIM);
+    }
+
+    @SubscribeEvent
+    public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // A player who logs in alive is not awaiting respawn from death; purge any stale
+        // pending Reaper revival coordinates (e.g. from a rescued death or older save).
+        // Players who disconnect on the death screen log back in dead (health <= 0, !isAlive)
+        // and keep their pending death site until PlayerRespawnEvent consumes it.
+        if (player.isAlive() && player.getHealth() > 0.0f) {
+            CompoundTag data = player.getPersistentData();
+            if (data.contains(REAPER_DEATH_X)) {
+                removeReaperDeathRecord(data);
+            }
+        }
     }
 
     /**
@@ -516,6 +534,17 @@ public class RacialEventHandler {
         }
 
         if (player.tickCount % 10 != 0) return;
+
+        // PlayerList#respawn fires Clone and PlayerRespawnEvent synchronously before the new
+        // player ever ticks, so an alive player ticking with REAPER_DEATH_X still set can only
+        // hold a stale record (e.g. from a post-LOWEST rescue). Clear it so a future unrelated
+        // death cannot teleport to an old site.
+        if (player.isAlive() && player.getHealth() > 0.0f) {
+            CompoundTag data = player.getPersistentData();
+            if (data.contains(REAPER_DEATH_X)) {
+                removeReaperDeathRecord(data);
+            }
+        }
 
         String race = RaceHelper.getRaceName(player).orElse(null);
         if (race == null) {

@@ -155,7 +155,7 @@ The common and client configs are generated in `config/runic_races/`. The server
 `level-name`); a copy under `defaultconfigs/runic_races/runic_races-server.toml` seeds every new world.
 Server config edits are picked up while the world runs.
 
-- `runic_races-server.toml` — Integration toggles (including opt-in `apotheosisAdditivePassiveLuck`), resource gating posture (`failClosedWhenResourceModMissing` defaults to **true** for predictable standalone play; flip to `false` inside a pack that guarantees Iron's Spellbooks / Feather's are present), combat PvP control, VFX density, network batching/delta sync, and `movement.smallRaceJumpCompensation` (default **true**): with Pehkui, the original roster's shrunken races get a launch boost solved so their jump still peaks at vanilla's 1.25 blocks (×1.22 at 0.70 scale, ×1.56 at 0.45), applied while Pehkui's `scaledMotion` is on.
+- `runic_races-server.toml` — Integration toggles (including opt-in `apotheosisAdditivePassiveLuck`), resource gating posture (`failClosedWhenResourceModMissing` defaults to **true** for predictable standalone play; flip to `false` inside a pack that guarantees Iron's Spellbooks / Feather's are present), combat PvP control, VFX density, network batching/delta sync, and `movement.smallRaceJumpCompensation` (default **true**): with Pehkui, shrunken `base`-scaled races below 1.0 scale (such as Dwarves, Goblinoids, Sprite, and Faerie) get a launch boost solved so their jump still peaks at vanilla's 1.25 blocks (×1.22 at 0.70 scale, ×1.56 at 0.45), applied while Pehkui's `scaledMotion` is on.
 - `runic_races-client.toml` — Unified racial HUD (anchor, offset, optional `safeMargin*` insets, scale, opacity, minimal mode, translated ability names, independent `readyGlow` and `readySound`), ambient state effects (passive state particles, screen cues), wing rendering, accessibility (`simpleCues`, `cameraShake`, `fovEffects`, `heavyEffects`, `screenCueIntensity`), and state-rune pulse.
 - `runic_races-common.toml` — Debug logging; **`disableDefaultOriginLayer`** (see Origins Compatibility below).
 
@@ -177,8 +177,10 @@ on existing worlds you can then also toggle it with `/datapack disable "runic_ra
 ### Add origins into a Runic Races family
 
 Origins merges layer membership across datapacks, so a datapack can append origins (from any mod,
-or your own) into a family's race list with `"replace": false`. See the ready-to-edit template at
-[`examples/datapacks/runic_races_extra_races/`](examples/datapacks/runic_races_extra_races/).
+or your own) into a family's race list with `"replace": false`. See [Pack Authors](docs/PACK_AUTHORS.md)
+for all 9 valid family IDs (`runic_races:family_human` through `runic_races:family_goblinoid`) and a
+complete example, alongside the starter `race.json` template at
+[`examples/datapacks/runic_races_extra_races/data/runic_races/origin_layers/race.json`](examples/datapacks/runic_races_extra_races/data/runic_races/origin_layers/race.json).
 Note: an injected foreign origin keeps its own powers but isn't treated as a native race (no Runic
 Races HUD/notifications/scale/Curios slots).
 
@@ -204,9 +206,9 @@ confirmed hits, ally wards, healing fields and movement trails. See
 
 ## Commands
 
-- `/runicraces info [player]` — Show selected race
+- `/runicraces info [player]` — Show selected race *(op for other players)*
 - `/runicraces list` — List all 64 races by family
-- `/runicraces debug` — Show current attribute values
+- `/runicraces debug` — (op) Show current attribute values
 - `/runicraces validate` — (op) Cross-check all 64 races, power bundles, cooldown timers, and active factories against loaded Origins/Apoli registries — run after editing datapacks
 - `/runicraces state <player>` — (op) Dump a player's effective race state (flags, cooldowns, adaptation stacks)
 - `/runicraces diagnostics [reset]` — (op) Print or reset server performance counters and per-player tracked state sizes

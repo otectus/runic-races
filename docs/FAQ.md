@@ -21,6 +21,7 @@ No. Shipped paid primaries execute through transactional `runic_races:paid_cast`
 
 **My ability icon flashed red or nothing happened when I pressed the key.**
 - If the icon is on cooldown, pressing your Primary Active flashes the slot red.
+- Velocity/leap actives (*Celeron*, *Avian*, *Feline*, *Sprite*, *Sky One*, *Wind Wyrm*, *Direfang*, *Sparkfinger*) refuse while riding a mount, sleeping, or withdrawn in *Shellfast*—preserving your cooldown and resources. Likewise, *Sparkfinger* (*Rigged Charge*) and *Skeleton* (*Conscript the Dead*) preserve their cooldown when no dry/open placement or spawn space is available.
 - For 1.7.0 expansion abilities, check the action-bar denial banner: abilities like *Hornrush*, *Mycelial Respite*, and *Starbound Thread* require dry grounded footing; *Patient Ambush* requires standing still for 1 full second; *Unfinished Purpose* requires a visible aggressor who dealt actual health damage within the last 30 seconds and 16 blocks; *Venom Swoop* requires being on the ground or gliding out of water.
 
 **What happened to the old KubeJS Runic Races scripts?**
@@ -43,10 +44,10 @@ Set `wings.enabled = false` in `config/runic_races/runic_races-client.toml` to h
 ## Pehkui Scaling & Movement
 
 **I switched to a larger race, why didn't my size change right away?**
-If growing would push your hitbox into a wall, ceiling, or world border, Runic Races defers the resize (`You need more room to grow to your full size`) and retries every second until you step into an open space.
+If growing would push your hitbox into a wall, ceiling, or world border, Runic Races defers the resize (`Your new size needs more room. Move into an open space.`) and retries every second until you step into an open space.
 
 **Why can't my short Dwarf or Goblinoid race jump a full block?**
-With `movement.smallRaceJumpCompensation = true` (default), shrunken `race_scale` races automatically jump to vanilla's 1.25-block height. Check that `movement.smallRaceJumpCompensation` is `true` in `runic_races-server.toml` and that Pehkui's own `scaledMotion` config is enabled.
+With `movement.smallRaceJumpCompensation = true` (default), shrunken `race_scale` races automatically jump to vanilla's 1.25-block height. Check that `movement.smallRaceJumpCompensation` is `true` in `runic_races-server.toml` and that Pehkui's own `scaledMotion` config is enabled. *(The 1.7.0 body-only races—Mountain One, Moss One, Crystal One, and Zephyr—scale body geometry only without altering motion, so they already jump at vanilla height naturally.)*
 
 ## Survival & Environmental Weaknesses
 
@@ -57,7 +58,7 @@ Direct sunlight checks require open sky, daytime, clear weather, and an **empty 
 Step into water or rain for 1 second, or drink any **potion** or **water bottle** to immediately reset your drying timer.
 
 **How does a Saurian avoid Cold-Blooded penalties in snowy biomes?**
-Wear any freeze-immune armor (such as Leather), carry Fire Resistance, or stand within 2 blocks horizontally and 1 block vertically of fire, lava, or a lit campfire.
+Wear any freeze-immune armor (such as Leather), carry Fire Resistance, be on fire, or stand within 2 blocks horizontally and 1 block vertically of fire, lava, or a lit campfire.
 
 ## Multiplayer & Performance
 

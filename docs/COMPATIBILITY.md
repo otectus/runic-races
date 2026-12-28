@@ -9,7 +9,7 @@ Runic Races runs cleanly with only **Origins Forge** (plus Origins' bundled **Ap
 | Mod | Mod ID | Tested Version | Integration Behavior | Server Toggle |
 |---|---|---|---|---|
 | **Ars Nouveau** | `ars_nouveau` | `4.12.7` | Modifies `MaxManaCalcEvent` (`0.85×`–`1.20×`) and `SpellCostCalcEvent` (`0.85×`–`1.15×`). | `integration.arsNouveau` |
-| **Iron's Spellbooks** | `irons_spellbooks` | `3.15.5.1` | Modifies `SpellDamageEvent` (`0.85×`–`1.15×`, skipping double-application on generic `magic`/`indirectMagic` spells for races that already carry `magic_bonus`) and supplies mana for `Magi` (`30`), `Grimseer` (`25`), and `Mirecap` (`20`) via `runic_races:paid_cast`. | `integration.ironsSpellbooks` |
+| **Iron's Spellbooks** | `irons_spellbooks` | `3.15.5.1` | Modifies `SpellDamageEvent` (`0.85×`–`1.15×`, skipping double-application on generic `magic`/`indirectMagic` spells for the 12 races with a generic `magic_bonus`: *Magi*, *High Elf*, *Blood Elf*, *Kitsune*, *Demon*, *Runic One*, *Moon Elf*, *Nymph*, *Wraith*, *Reaper*, *Grimseer*, *Mirecap*) and supplies mana for `Magi` (`30`), `Grimseer` (`25`), and `Mirecap` (`20`) via `runic_races:paid_cast`. | `integration.ironsSpellbooks` |
 | **Curios API** | `curios` | `5.14.1+1.20.1` | Grants transient family bonus slots (`Elven` +1 Necklace, `Dwarven` +1 Belt, `Faeborne` +1 Ring, `Undead` +1 Charm) with safe occupied-slot deferral if an adapter cannot drain an extra slot. | `integration.curios` |
 | **Apotheosis** | `apotheosis` | `7.4.8` | Applies transient `minecraft:generic.luck` modifiers (`-2.0` to `+1.0`). Defaults to `0.0` optional delta for the 4 passive-Luck races (`Primian`, `Runic One`, `Changeling`, `Goldtooth`) unless `integration.apotheosisAdditivePassiveLuck = true`. | `integration.apotheosis` |
 | **Pehkui** | `pehkui` | `3.8.2` | Applies per-race scaling (`0.45`–`1.30`) with collision-checked growth and jump/fall compensation. | `integration.pehkui` |
@@ -109,5 +109,5 @@ Runic Races runs cleanly with only **Origins Forge** (plus Origins' bundled **Ap
 - **Claims & PvP Mods:**
   - Non-damage racial control and ward support fire the cancellable `RacialTargetEvent` (`Action.SUPPORT` or `Action.CONTROL`) on the Forge event bus; claims mods can cancel it to block buff/debuff targeting inside protected chunks.
   - **Astral Elf** recall fires `EntityTeleportEvent.EnderEntity`; canceling or redirecting the event rejects the recall.
-  - Trap placement (`runic_races:place_trap` for *Arachnid* and *Sparkfinger*) checks `level.mayInteract(player, pos)` and refuses to overwrite non-replaceable blocks.
+  - Trap placement (`runic_races:place_trap` / `checked_place_trap` for *Arachnid* and *Sparkfinger*) requires a dry replaceable cell, checks `level.mayInteract(player, pos)`, and posts Forge's cancellable `BlockEvent.EntityPlaceEvent` so claim/protection mods can veto placement cleanly (rolling back safely if blocked).
   - All hostile AoE abilities and breath attacks respect scoreboard team allies, owned pets, and vanilla PvP rules.

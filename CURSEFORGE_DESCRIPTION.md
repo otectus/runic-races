@@ -16,7 +16,11 @@
 
 ## Signature Moments
 
-Theatrical, never spammy. A Feline cheats death with **Nine Lives**. A Reaper rises safely at its own grave. The six drakes each **breathe their element** — fire, frost, drowning tide, shattering earth, the thunderbolt, and a gale that hurls foes skyward. Faeries weave a **glamour** that blesses themselves and curses nearby foes in one breath. Every ability carries its own sound, particles, accessibility-friendly screen cue, and unified non-overlapping family-tinted HUD.
+Theatrical, never spammy. A Feline cheats death with **Nine Lives**. A Reaper rises safely at its own grave. Six Draconic lineages each **breathe their element** — fire, frost, drowning tide, shattering earth, the thunderbolt, and a gale that hurls foes skyward. Faeries weave a **glamour** that blesses themselves and curses nearby foes in one breath. Every ability carries its own sound, particles, accessibility-friendly screen cue, and a unified non-overlapping family-tinted HUD with 64×64 painted icons (plus an optional built-in **Runic Races: Pixel Abilities** 16×16 resource pack).
+
+## Switch Race Without Losing Your Class
+
+Craft a **Heritage Orb** (Amethyst Shards, Lapis Lazuli, Book, and Eye of Ender) to re-open only your Heritage and Race layers—leaving separate class layers untouched. All racial cooldowns survive death, race changes, and reconnects, pausing while offline.
 
 ## Strengths *and* Weaknesses
 

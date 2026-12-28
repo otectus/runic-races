@@ -6,7 +6,7 @@ Runic Races uses three Forge TOML configuration files. All defaults are tuned fo
 
 | Config Type | File Path | Scope | When Edits Take Effect |
 |---|---|---|---|
-| **Common** | `config/runic_races/runic_races-common.toml` | Mod startup & built-in datapack flag | `debugLogging`: immediately; `disableDefaultOriginLayer`: read at mod init for new worlds (quit and rejoin / use `/datapack` for existing worlds). |
+| **Common** | `config/runic_races/runic_races-common.toml` | Mod startup & built-in datapack flag | `debugLogging`: immediately; `disableDefaultOriginLayer`: read at world datapack discovery (`AddPackFindersEvent`)—quit to title and rejoin (or restart the dedicated server), and on existing worlds also toggle with `/datapack disable "runic_races_clean_two_layer"`. |
 | **Server** | `saves/<world>/serverconfig/runic_races/runic_races-server.toml` (singleplayer)<br>`<level-name>/serverconfig/runic_races/runic_races-server.toml` (dedicated server) | Per-world gameplay, integrations, VFX, and network | Reloads live while the world runs. Integration toggle changes and `smallRaceJumpCompensation` automatically re-sync online players. |
 | **Client** | `config/runic_races/runic_races-client.toml` | Local HUD, wings, ambience, and screen cues | Immediately on physical clients. |
 

@@ -184,7 +184,6 @@ Server performance and stability pass. No race, power, balance, save-format or r
 - Added unit tests for flag aggregation, the batch encoder, the power-update packet bounds and
   burst queue compaction. Added GameTests for cooldown and particle equivalence and traffic,
   Canine affinity sources and modifier-id stability, adaptation cleanup, and integration activation.
-  See [the validation record](docs/VALIDATION_1.7.2.md).
 
 ## [1.7.1] — 2026-09-20 — Collision and ability fixes
 
@@ -211,7 +210,7 @@ Server performance and stability pass. No race, power, balance, save-format or r
 - New Pehkui sizes affect body geometry without granting racial reach. Unsafe growth waits for room. Shellfast blocks vanilla actions and guarded Ars/Iron's casting, including existing Iron's channels.
 - Corrected Curios grants to use owned slot modifiers and return displaced items after occupied slots shrink. Feathers bonuses preserve external maximum-stamina contributions. Ars mana and cost calculations correct floating-point truncation at exact integer boundaries.
 - Reconciled the generator with the shipped 1.6.3 data before expanding it. Fixed unsupported inversion wrappers in Magi, Sky One, Sea Serpen, Volt Drake and Wind Wyrm powers; their intended numbers are unchanged. The Reaper revival cooldown remains separate from Returned.
-- Added Forge GameTests, pure budget/input/persistence tests, semantic generator checks, expanded diagnostics and pack-author documentation. See [the validation record](docs/VALIDATION_1.7.0.md) for executed checks and release gates.
+- Added Forge GameTests, pure budget/input/persistence tests, semantic generator checks, expanded diagnostics and pack-author documentation.
 
 **Client and server must both update:** network protocol is now **3**. Minecraft remains **1.20.1**, Forge, Java 17.
 

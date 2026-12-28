@@ -133,10 +133,22 @@ For mana/stamina costs that degrade gracefully when Iron's Spellbooks or Feather
         "type": "origins:and",
         "actions": [
           {
+            "type": "origins:apply_effect",
+            "effect": {
+              "effect": "minecraft:strength",
+              "duration": 160,
+              "amplifier": 1,
+              "is_ambient": false,
+              "show_particles": true,
+              "show_icon": true
+            }
+          },
+          {
             "type": "runic_races:afflict_hostiles",
-            "radius": 6.0,
+            "radius": 6,
             "effects": [
-              { "effect": "minecraft:weakness", "duration_ticks": 120, "amplifier": 1 }
+              { "effect": "minecraft:weakness", "duration_ticks": 120, "amplifier": 1 },
+              { "effect": "minecraft:glowing", "duration_ticks": 120, "amplifier": 0 }
             ]
           },
           { "type": "runic_races:signature_presentation", "key": "MAGI_OVERFLOW" },
@@ -151,7 +163,8 @@ For mana/stamina costs that degrade gracefully when Iron's Spellbooks or Feather
         "type": "runic_races:show_banner",
         "translation_key": "message.runic_races.ability.no_mana",
         "color": "red",
-        "bold": true
+        "bold": true,
+        "learning_hint": "message.runic_races.learning.arcane_overflow_mana"
       }
     }
   }
@@ -199,7 +212,7 @@ Example (`data/runic_races/powers/moss_one/mycelial_respite.json`):
 
 | Factory Type | Fields & Bounds | Behavior |
 |---|---|---|
-| `runic_races:racial_ability` | `kind` (17 expansion race names), `cooldown_ticks` (`10`–`72000`, `≥ duration_ticks`), `duration_ticks` (`1`–`1200`), `parameters` (exact per-kind key map; extra keys rejected) | Powers the 1.7.0 server ability service. Movement abilities require `windup + move_ticks <= duration_ticks` and `max(range, land_range) <= move_ticks * 0.75` blocks/tick. Wailer requires `1 <= windup < duration_ticks`. Whole-number checks apply to `targets`, `charges`, `windup`, `move_ticks`, `interval`, `effect_ticks`, `stationary_ticks`, `recency_ticks`. Bounds: `fraction`/`prevent_fraction`/`min_charge`/`speed` (`0`–`1`), `targets` (`1`–`6`), `charges` (`1`–`10`), `range`/`land_range`/`radius`/`reply_range` (`0`–`16`), `angle` (`0`–`60`), `windup`/`move_ticks`/`stationary_ticks` (`0`–`100`), `interval`/`effect_ticks` (`0`–`200`), `recency_ticks` (`0`–`1200`), others (`0`–`20`). |
+| `runic_races:racial_ability` | `kind` (17 expansion race names), `cooldown_ticks` (`10`–`72000`, `≥ duration_ticks`), `duration_ticks` (`1`–`1200`), `parameters` (exact per-kind key map; extra keys rejected) | Powers the 1.7.0 server ability service. Movement abilities require `windup + move_ticks <= duration_ticks` and `max(range, land_range) <= move_ticks * 0.75` blocks/tick. Wailer requires `1 <= windup < duration_ticks`. Whole-number checks apply to `targets`, `charges`, `windup`, `move_ticks`, `interval`, `effect_ticks`, `stationary_ticks`, `recency_ticks` (and `targets`, `charges`, `move_ticks`, `interval` must be `≥1`, with `interval <= duration_ticks`). Bounds: `fraction`/`prevent_fraction`/`min_charge`/`speed` (`0`–`1`), `targets` (`1`–`6`), `charges` (`1`–`10`), `range`/`land_range`/`radius`/`reply_range` (`0`–`16`), `angle` (`0`–`60`), `windup`/`move_ticks`/`stationary_ticks` (`0`–`100`), `interval`/`effect_ticks` (`0`–`200`), `recency_ticks` (`0`–`1200`), others (`0`–`20`). |
 | `runic_races:racial_traits` | `values` (map of finite non-negative numbers) | Engine-level passive modifiers (merged via `max` across held powers). Whole-number keys: `dry_after`, `wet_refresh`, `extra_air`, `night_food`, `food_bonus`, `sense_targets`. Gill pair enforces `0 < wet_refresh <= dry_after <= 1200`. Caps: `dry_after`/`wet_refresh`/`extra_air` (`≤1200`), `night_food` (`≤20`), `food_bonus`/`saturation_bonus`/`sense_range` (`≤8`), `sense_targets` (`≤3`), others (`magic_reduction`, `physical_extra`, `projectile_extra`, `explosion_extra`, `fire_extra`, `fall_reduction`, `forest_speed`, `swim_speed`, `dry_slow`, `stone_knockback`, `cold_attack_slow`, `cold_freeze_extra`, `night_speed`, `sun_extra`, `low_health_knockback`, `sprint_speed` — `≤1.0`). |
 | `runic_races:amphibious_breathing` | *(no fields)* | Grants underwater breathing and air refill while allowing normal land breathing (`LivingBreatheEvent`). |
 | `runic_races:biome_affinity` | `home_biome_tag`, `speed_bonus` (`0`), `damage_bonus` (`0`), `attack_speed_bonus` (`0`), `armor_bonus` (`0`), `hostile_biome_tag`, `speed_penalty` (`0`), `damage_penalty` (`0`), `check_interval` (`1`–`72000`, default `20`) | Applies biome-conditional `MOVEMENT_SPEED`/`ATTACK_DAMAGE`/`ATTACK_SPEED`/`ARMOR` modifiers with config-derived UUIDs and drives `BIOME_HOME` / `BIOME_HOSTILE` HUD runes. |
@@ -221,17 +234,17 @@ Example (`data/runic_races/powers/moss_one/mycelial_respite.json`):
 | `runic_races:paid_cast` | `resource` (`"mana"` or `"stamina"`), `amount` (`>0`, `≤10000`), `cooldown_resource` (optional), `success_action` (required), `denial_action` (optional) | Transactional server-owned paid cast wrapper. Verifies cooldown readiness and debits atomically before running `success_action`; falls back free only on genuine provider absence and fails closed on present-but-incompatible providers. |
 | `runic_races:safe_velocity` | `success_action` (required), `denial_action` (optional) | Server-side movement precondition rejecting passengers, sleepers, spectators, dead, and withdrawn (*Shellfast*) players before running `success_action` (preserves cooldown on denial). |
 | `runic_races:checked_place_trap` | `duration_ticks` (`1`–`72000`, default `6000`), `kind` (`"web"` or `"blast"`), `success_action` (optional), `denial_action` (optional) | Success-aware wrapper around dry replaceable trap placement (`mayInteract` + `BlockEvent.EntityPlaceEvent`); runs `success_action` only when placed or debounced `denial_action` when blocked. |
-| `runic_races:checked_summon_minion` | `entity` (`"runic_races:grave_servant"`), `count` (`1`–`8`, default `1`), `duration_ticks` (`1`–`72000`, default `1200`), `radius` (`0.5`–`16.0`, default `2.5`), `success_action` (required), `denial_action` (optional) | Collision- and support-preflighted minion spawner; runs `success_action` only when ≥1 servant spawns, preserving cooldown if blocked. |
+| `runic_races:checked_summon_minion` | `entity` (only `"runic_races:grave_servant"` supported), `count` (codec `1`–`8`, default `1`; runtime capped at `2`), `duration_ticks` (`1`–`72000`, default `1200`), `radius` (`0.5`–`16.0`, default `2.5`), `success_action` (required), `denial_action` (optional) | Collision- and support-preflighted minion spawner; runs `success_action` only when ≥1 servant spawns, preserving cooldown if blocked. |
 | `runic_races:consume_mana` | `amount` (float) | Legacy standalone mana deduction (retained for third-party packs; stock powers use `paid_cast`). |
 | `runic_races:consume_stamina` | `amount` (int) | Legacy standalone stamina deduction (retained for third-party packs; stock powers use `paid_cast`). |
 | `runic_races:clear_effects_by_category` | `category` (`"harmful"`, `"beneficial"`, `"neutral"`, `"all"`; default `"harmful"`) | Removes active status effects matching the given category. |
 | `runic_races:cone_breath` | `range` (`6.0`, `0.5`–`16`), `half_angle_degrees` (`25.0`, `1`–`60`), `damage` (`8.0`, `0`–`40`), `fire_seconds` (`5`, `0`–`30`), `element` (`fire`, `frost`, `water`, `earth`, `shock`, `wind`) | Deals line-of-sight physical cone damage to unprotected living targets, applies grouped control riders only after accepted loss, and broadcasts the 16-tick breath VFX torrent within 64 blocks. |
 | `runic_races:tremor_ping` | `radius` (`16.0`, `0`–`128`), `duration_ticks` (`40`) | Applies Glowing to hostile threats within `radius` through walls and emits a batched smoke ring. |
 | `runic_races:glow_hostiles` | `radius` (`12.0`, `0`–`128`), `duration_ticks` (`200`) | Applies Glowing to hostile threats within `radius` (excludes passive mobs, villagers, allies). |
-| `runic_races:afflict_hostiles` | `radius` (`6.0`), `effects` (`≤16` entries of `{effect, duration_ticks 1–72000, amplifier 0–255}`), `set_on_fire_seconds` (`0`), `damage` (`0`), `knockback` (`0`) | Applies damage-before-control, grouped control riders (`TargetPolicy` + `RacialTargetEvent`), fire, and reveal only to hostile threats in line of sight within `radius`. |
-| `runic_races:buff_allies` | `radius` (`8.0`), `effects` (`≤16` entries), `include_self` (`true`), `players_only` (`true`) | Applies buffs in line of sight to the caster and allied entities via `TargetPolicy#support` + `RacialTargetEvent.SUPPORT`. |
+| `runic_races:afflict_hostiles` | `radius` (`0.0`–`128.0`, default `6.0`; warns `>32.0`), `effects` (`≤16` entries of `{effect, duration_ticks 1–72000 default 100, amplifier 0–255 default 0}`), `set_on_fire_seconds` (`0`–`600`, default `0`), `damage` (`0.0`–`100.0`, default `0.0`), `knockback` (`0.0`–`5.0`, default `0.0`) | Applies damage-before-control, grouped control riders (`TargetPolicy` + `RacialTargetEvent`), fire, and reveal only to hostile threats in line of sight within `radius`. |
+| `runic_races:buff_allies` | `radius` (`0.0`–`128.0`, default `8.0`; warns `>32.0`), `effects` (`≤16` entries), `include_self` (`true`), `players_only` (`true`) | Applies buffs in line of sight to the caster and allied entities via `TargetPolicy#support` + `RacialTargetEvent.SUPPORT`. |
 | `runic_races:place_trap` | `duration_ticks` (`1`–`72000`, default `6000`), `kind` (`"web"` or `"blast"`) | Places `runic_races:trap_marker` in dry replaceable cells with `mayInteract` + Forge placement checks (retained for third-party packs; stock powers use `checked_place_trap`). |
-| `runic_races:summon_minion` | `entity` (`"runic_races:grave_servant"`), `count` (`1`–`8`), `duration_ticks` (`1`–`72000`), `radius` (`0.5`–`16.0`) | Spawns timed collision-validated minions (retained for third-party packs; stock powers use `checked_summon_minion`). |
+| `runic_races:summon_minion` | `entity` (only `"runic_races:grave_servant"` supported), `count` (codec `1`–`8`, default `1`; runtime capped at `2`), `duration_ticks` (`1`–`72000`, default `1200`), `radius` (`0.5`–`16.0`, default `2.5`) | Spawns timed collision-validated minions (retained for third-party packs; stock powers use `checked_summon_minion`). |
 | `runic_races:show_banner` | `translation_key`, `args` (`[]`), `color` (`"white"`), `bold` (`false`), `learning_hint` (optional) | Displays a localized action-bar banner (and optional one-time learning chat hint). |
 | `runic_races:signature_presentation` | `key` (e.g. `"PRIMIAN_FORTUNE"`) | Plays the staged sound, particle, banner, and screen-cue recipe from `SignatureRegistry`. |
 | `runic_races:cooldown_decay` | `resource` (power ID), `change` (int, non-zero) | Steps a cooldown resource using compact `CooldownSync` delta updates. |
@@ -246,7 +259,7 @@ All tags ship with `"replace": false`. Use `{"id": "...", "required": false}` wh
 |---|---|---|
 | `runic_races:grove_homes` | `tags/worldgen/biome/grove_homes.json` | Biomes granting Grove Elf's Canopy Strider speed (`#minecraft:is_forest`, `#minecraft:is_taiga`). |
 | `runic_races:cold_environments` | `tags/worldgen/biome/cold_environments.json` | Biomes triggering Saurian's uninsulated Cold-Blooded state. |
-| `runic_races:bog_homes` | `tags/worldgen/biome/bog_homes.json` | Biomes granting Mirecap's Bog-Brewed speed (`swamp`, `mangrove_swamp`, `lush_caves`, `#minecraft:is_jungle`). |
+| `runic_races:bog_homes` | `tags/worldgen/biome/bog_homes.json` | Biomes granting Mirecap's Bog-Brewed speed (`swamp`, `mangrove_swamp`, `lush_caves`, `#minecraft:is_jungle`, optional `#forge:is_swamp`). |
 | `runic_races:steppe_homes` | `tags/worldgen/biome/steppe_homes.json` | Biomes granting Direfang's Outrider armor and attack speed (`#minecraft:is_savanna`, `#minecraft:is_badlands`, `plains`, `sunflower_plains`). |
 | `runic_races:stone_support` | `tags/blocks/stone_support.json` | Blocks granting Mountain One's Bedrock Bearing knockback resistance. |
 | `runic_races:quarry_eligible` | `tags/blocks/quarry_eligible.json` | Blocks accelerated by Mountain One's Quarry Rhythm (`#runic_races:stone_support`, vanilla ores). |

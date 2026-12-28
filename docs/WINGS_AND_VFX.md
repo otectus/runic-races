@@ -10,7 +10,7 @@ All ten winged races share an articulated 64×64 wing model (`WingModel`) featur
 
 Winged races split into **5 powered flappers** (which can glide and beat their wings upward mid-air) and **5 glide-only races** (which glide cleanly like an elytra and can fold mid-air, but rely on terrain height or active abilities for lift).
 
-![Avian Faeborne race selector previewing feathered back wings and Wind Updraft powers](/screenshots/docs/runic-races/origins-gui-avian-wing-preview.webp "Inspect custom back wings and flying abilities directly in the character screen.")
+![Avian Bestial race selector previewing feathered back wings and Wind Burst powers](/screenshots/docs/runic-races/origins-gui-avian-wing-preview.webp "Inspect custom back wings and flying abilities directly in the character screen.")
 
 | Race | Silhouette | Texture / Visual Style | Wing Scale | Powered Flap | Flap Lift (`+Y`) | Flap Cooldown | Feather Cost |
 |---|---|---|---|---|---|---|---|
@@ -50,22 +50,22 @@ The **Racial HUD** measures and lays out ability slots, active status lines, and
 
 ### State Runes (All 12 Flags)
 
-When passive racial conditions activate, 12×12 framed **State Runes** render cleanly outside the cooldown block inside the unified layout. When a rune first turns on, its race-specific label briefly fades in (`ambient.stateRunePulse`).
+When passive racial conditions activate, 12×12 framed **State Runes** render cleanly outside the cooldown block inside the unified layout. Each flag renders a custom 16×16 pixel-art thematic motif (`textures/gui/rune/<flag_name>.png`) tinted with its semantic color. When a rune first turns on, its race-specific label briefly fades in (`ambient.stateRunePulse`).
 
-| Flag | Glyph | Color | Meaning / Trigger |
+| Flag | Motif (`textures/gui/rune/`) | Color | Meaning / Trigger |
 |---|---|---|---|
-| `BIOME_HOME` | `H` | Green | Standing in your race's favored biome tag. |
-| `BIOME_HOSTILE` | `X` | Red-Orange | Standing in a hostile biome tag. |
-| `NIGHT_EMPOWERED` | `N` | Purple | Nighttime attribute boost active (e.g., Dark Elf, Wraith). |
-| `TIGHT_SPACE` | `C` | Slate | Claustrophobia active (`Sky One`, `Wind Wyrm` covered from sky; `Direfang` deep underground). |
-| `SUNLIGHT_BURNING` | `S` | Gold | Direct sunlight penalty/burn active without helmet or shade. |
-| `FIRE_VULNERABLE` | `F` | Orange | On fire while playing a fire-vulnerable race (`Dryad`, `Arachnid`, `Nymph`, `Ice Drake`, `Ice Elf`, `Frost One`, `Moss One`, `Sea Serpen`, `Mirecap`). |
-| `ADAPTATION_ACTIVE` | `A` | Gold + Count | Primian Adaptation stacks active (displays `1`–`5` stack count). |
-| `OPEN_SKY` | `O` | Sky Blue | Race-specific sky exposure (`Volt Drake`: storm strength restored; `Gloomskulk`: direct sunlight penalty). |
-| `SUBMERGED_WEAK` | `W` | Aqua | Race-specific water/wet penalty (`Feline`, `Fire Drake`, `Demon` submerged damage; `Volt Drake` submerged eyes; `Forge One` stone-heavy water slowdown; `Ashmaw` wet attack-speed & cold/drown penalty). |
-| `DRY_SLUGGISH` | `D` | Sand | Out-of-water sluggishness active (`Sea Serpen` eyes above water). |
-| `RAVENOUS` | `V` | Amber | Food level below 6 (`Canine`, `Direfang`). |
-| `COLD_IRON_GRIP` | `I` | Silver | Holding a `#runic_races:cold_iron` item (`Faerie` — cosmetic warning cue). |
+| `BIOME_HOME` | House (`biome_home.png`) | Green | Standing in your race's favored biome tag. |
+| `BIOME_HOSTILE` | Crossed `X` (`biome_hostile.png`) | Red-Orange | Standing in a hostile biome tag. |
+| `NIGHT_EMPOWERED` | Crescent moon & stars (`night_empowered.png`) | Purple | Nighttime attribute boost active (`Dark Elf`, `Wraith`). |
+| `TIGHT_SPACE` | Closing brackets (`tight_space.png`) | Slate | Claustrophobia active (`Sky One`, `Wind Wyrm` covered from sky; `Direfang` deep underground below Y=48 without sky). |
+| `SUNLIGHT_BURNING` | Sun with rays (`sunlight_burning.png`) | Gold | Direct sunlight penalty/burn active without helmet or shade (`Zombie`, `Deep One`, `Dark Elf`, `Skeleton`, `Wraith`, `Reaper`). *(See also `OPEN_SKY` for `Gloomskulk`, and the HUD status line for `Nightborn`.)* |
+| `FIRE_VULNERABLE` | Flame (`fire_vulnerable.png`) | Orange | On fire while playing a fire-vulnerable race (`Dryad`, `Arachnid`, `Nymph`, `Ice Drake`, `Ice Elf`, `Frost One`, `Moss One`, `Sea Serpen`, `Mirecap`). |
+| `ADAPTATION_ACTIVE` | Diamond + stack count (`adaptation_active.png`) | Gold + Count | Primian Adaptation stacks active (displays `1`–`5` stack count). |
+| `OPEN_SKY` | Horizon arc & rising arrow (`open_sky.png`) | Sky Blue | Race-specific sky exposure (`Volt Drake`: open sky, storm strength restored; `Gloomskulk`: direct sunlight `+20%` damage penalty). |
+| `SUBMERGED_WEAK` | Wave lines (`submerged_weak.png`) | Aqua | Race-specific water/wet penalty (`Feline`, `Fire Drake`, `Demon` submerged damage; `Volt Drake` submerged eyes; `Forge One` stone-heavy water slowdown; `Ashmaw` wet/rain attack-speed & cold/drown penalty). |
+| `DRY_SLUGGISH` | Cracked ground (`dry_sluggish.png`) | Sand | Out-of-water sluggishness active (`Sea Serpen` eyes above water). *(`Tide Elf` displays `Dry gills` on the HUD status line.)* |
+| `RAVENOUS` | Fanged maw (`ravenous.png`) | Amber | Food level below 6 (`Canine`, `Direfang`). |
+| `COLD_IRON_GRIP` | Ingot with sear sparks (`cold_iron_grip.png`) | Silver | Holding a `#runic_races:cold_iron` item (`Faerie` — cosmetic warning cue). |
 
 ## Staged VFX, Breath Torrents & Screen Cues
 
